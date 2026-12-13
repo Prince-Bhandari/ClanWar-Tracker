@@ -27,6 +27,12 @@ $sorts = array(
     'wars'     => 'Wars',
     'attacks'  => 'Attacks used',
 );
+$types = array('all' => 'All wars', 'regular' => 'Regular wars', 'cwl' => 'Clan War League');
+$type = param($_GET, 'type');
+if (!isset($types[$type])) {
+    $type = 'all';
+}
+
 $sort = param($_GET, 'sort') ?: 'stars';
 if (!isset($sorts[$sort])) {
     $sort = 'stars';
@@ -58,9 +64,9 @@ try {
     $st = $db->prepare('SELECT wp.player_tag, wp.name, wp.attacks_used, wp.stars, wp.destruction,
                                w.attacks_per_member, w.end_ts
                         FROM war_players wp JOIN wars w ON w.id = wp.war_id
-                        WHERE w.clan_tag = ? AND w.finalized = 1 AND w.month = ?
+                        WHERE w.clan_tag = ? AND w.finalized = 1 AND w.month = ? AND ? IN (\'all\', w.war_type)
                         ORDER BY w.end_ts ASC');
-    $st->execute(array($clanTag, $month));
+    $st->execute(array($clanTag, $month, $type));
     $players = array();
     foreach ($st->fetchAll() as $r) {
         $t = $r['player_tag'];
@@ -87,8 +93,8 @@ try {
             }
         }
         $st = $db->prepare('SELECT wp.player_tag FROM war_players wp
-            JOIN wars w ON w.id = wp.war_id WHERE w.clan_tag = ? AND w.finalized = 0');
-        $st->execute(array($clanTag));
+            JOIN wars w ON w.id = wp.war_id WHERE w.clan_tag = ? AND w.finalized = 0 AND ? IN (\'all\', w.war_type)');
+        $st->execute(array($clanTag, $type));
         $inWarNow = array_flip($st->fetchAll(PDO::FETCH_COLUMN));
     }
     foreach ($players as $tag => $p) {
@@ -124,8 +130,8 @@ try {
         return $c !== 0 ? $c : strcasecmp($a['name'], $b['name']);
     });
 
-    $st = $db->prepare('SELECT * FROM wars WHERE clan_tag = ? AND finalized = 1 AND month = ? ORDER BY end_ts DESC');
-    $st->execute(array($clanTag, $month));
+    $st = $db->prepare('SELECT * FROM wars WHERE clan_tag = ? AND finalized = 1 AND month = ? AND ? IN (\'all\', war_type) ORDER BY end_ts DESC');
+    $st->execute(array($clanTag, $month, $type));
     $wars = $st->fetchAll();
 } catch (Throwable $e) {
     error_log('war tracker: ' . $e);
@@ -194,6 +200,9 @@ function month_label(string $m): string {
 <?php if ($clan['war_error']): ?>
   <div class="error">The last war check failed: <?php echo h($clan['war_error']); ?></div>
 <?php endif; ?>
+<?php if ($clan['cwl_error']): ?>
+  <div class="error">The last Clan War League check failed: <?php echo h($clan['cwl_error']); ?></div>
+<?php endif; ?>
 
   <form method="get">
     <input type="hidden" name="clan" value="<?php echo h($clan['tag']); ?>">
@@ -201,6 +210,12 @@ function month_label(string $m): string {
     <select name="month" onchange="this.form.submit()">
 <?php foreach ($months as $m): ?>
       <option value="<?php echo h($m); ?>"<?php echo $m === $month ? ' selected' : ''; ?>><?php echo h(month_label($m)); ?></option>
+<?php endforeach; ?>
+    </select>
+    &nbsp; War type:
+    <select name="type" onchange="this.form.submit()">
+<?php foreach ($types as $k => $label): ?>
+      <option value="<?php echo h($k); ?>"<?php echo $k === $type ? ' selected' : ''; ?>><?php echo h($label); ?></option>
 <?php endforeach; ?>
     </select>
     &nbsp; Rank by:
@@ -240,7 +255,7 @@ function month_label(string $m): string {
 $cols = array('wars' => 'Wars', 'attacks' => 'Attacks used', 'stars' => 'Stars', 'pct' => 'Total %',
               'avgpct' => 'Avg % / attack', 'avgstars' => 'Avg stars / attack');
 foreach ($cols as $k => $label):
-    $q = http_build_query(array('clan' => $clan['tag'], 'month' => $month, 'sort' => $k)
+    $q = http_build_query(array('clan' => $clan['tag'], 'month' => $month, 'type' => $type, 'sort' => $k)
                           + ($markLeft ? array('mark' => 1) : array())
                           + ($hideLeft ? array('hide' => 1) : array()));
 ?>
@@ -281,11 +296,12 @@ foreach ($cols as $k => $label):
 <?php else: ?>
   <div class="scroll">
   <table>
-    <thead><tr><th>Ended</th><th>Opponent</th><th>Size</th><th>Result</th><th>Our stars</th><th>Their stars</th><th>Our %</th><th>Their %</th></tr></thead>
+    <thead><tr><th>Ended</th><th>Type</th><th>Opponent</th><th>Size</th><th>Result</th><th>Our stars</th><th>Their stars</th><th>Our %</th><th>Their %</th></tr></thead>
     <tbody>
 <?php foreach ($wars as $w): ?>
       <tr>
         <td><?php echo h((new DateTimeImmutable('@' . $w['end_ts']))->setTimezone($tz)->format('d M Y, H:i')); ?></td>
+        <td><?php echo $w['war_type'] === 'cwl' ? 'CWL' : 'Regular'; ?></td>
         <td><?php echo h($w['opponent_name']); ?></td>
         <td><?php echo h($w['team_size']); ?></td>
         <td class="<?php echo h($w['result']); ?>"><?php echo h(strtoupper((string)$w['result'])); ?></td>

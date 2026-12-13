@@ -45,7 +45,7 @@ Each clan's war log must be public.
 
 ## Known limits
 
-- Clan War League wars are not counted yet.
+- Clan War League totals have not yet been checked against a live league.
 - Use HTTPS before putting the site on the internet, or passwords travel unprotected.
 
 ## Notice
