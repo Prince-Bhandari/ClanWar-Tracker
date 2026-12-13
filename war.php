@@ -1,14 +1,10 @@
 <?php
-ini_set('display_errors', 1);
-error_reporting(E_ALL);
-
-$clantag = "#P92CGLQ2";
-require '/var/www/coc-config.php';   // defines API_TOKEN; kept outside the web folder
-$displayTz = "Asia/Kolkata";
-
-function h($v) {
-    return htmlspecialchars((string)($v ?? ""), ENT_QUOTES, "UTF-8");
-}
+require __DIR__ . '/warstats/web.php';
+$db = db();
+$clanRow = require_clan($db, '');
+refresh_clan($db, $clanRow['tag']);
+$clanRow = clan_get($db, $clanRow['tag']);
+$displayTz = $clanRow['timezone'];
 
 function fmt_time($s, $tz) {
     if (!$s) {
@@ -27,39 +23,13 @@ function stars($n, $max = 3) {
     return str_repeat("&#9733;", $n) . str_repeat("&#9734;", max(0, $max - $n));
 }
 
+$war = json_decode($clanRow['war_json'] ?? '', true);
 $error = null;
-$war = null;
-
-$url = "https://cocproxy.royaleapi.dev/v1/clans/" . rawurlencode($clantag) . "/currentwar";
-$ch = curl_init($url);
-curl_setopt($ch, CURLOPT_HTTPHEADER, array(
-    "Accept: application/json",
-    "Authorization: Bearer " . API_TOKEN
-));
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($ch, CURLOPT_TIMEOUT, 20);
-
-$res = curl_exec($ch);
-if ($res === false) {
-    $error = "cURL error: " . curl_error($ch);
-}
-
-if ($error === null) {
-    $war = json_decode($res, true);
-    if (!is_array($war)) {
-        $error = "Failed to decode API response. Raw: " . $res;
-    } elseif (isset($war["reason"])) {
-        $error = "API error: " . $war["reason"];
-        if ($war["reason"] === "accessDenied") {
-            $error .= " - the clan's war log is private. Set it to public in the game to view current war data.";
-        } elseif (isset($war["message"])) {
-            $error .= " - " . $war["message"];
-        }
-        $war = null;
-    } elseif (!isset($war["state"])) {
-        $error = "Unexpected API response: " . print_r($war, true);
-        $war = null;
-    }
+if ($clanRow['war_error']) {
+    $error = $clanRow['war_error'];
+    $war = null;
+} elseif (!is_array($war)) {
+    $error = 'War data has not been fetched yet. Reload in a few minutes.';
 }
 
 $stateLabels = array(
@@ -139,6 +109,7 @@ function render_side($side, $attacksPerMember) {
   </style>
 </head>
 <body>
+<?php echo nav($clanRow, '', 'war'); ?>
 <?php if ($error !== null): ?>
   <div class="error"><?php echo h($error); ?></div>
 <?php elseif (($war["state"] ?? "") === "notInWar"): ?>
@@ -193,5 +164,6 @@ function render_side($side, $attacksPerMember) {
     </div>
   </div>
 <?php endif; ?>
+<?php echo POLICY_NOTICE; ?>
 </body>
 </html>

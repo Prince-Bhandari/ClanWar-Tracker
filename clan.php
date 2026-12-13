@@ -1,76 +1,17 @@
 <?php
-// TODO 1: Development error reporting. Disable display_errors in production.
-ini_set('display_errors', 1);
-error_reporting(E_ALL);
+require __DIR__ . '/warstats/web.php';
+$db = db();
+$clan = require_clan($db, '');
+refresh_clan($db, $clan['tag']);
+$clan = clan_get($db, $clan['tag']);
 
-// Configuration
-$clantag = "#P92CGLQ2";
-require '/var/www/coc-config.php';   // defines API_TOKEN; kept outside the web folder
-$token = defined("API_TOKEN") ? API_TOKEN : "";
-
-if ($token === false || $token === "") {
-    die("API token is not configured.");
-}
-
-// Escape values before inserting them into HTML.
-function h($value) {
-    return htmlspecialchars(
-        (string)($value ?? ""),
-        ENT_QUOTES,
-        "UTF-8"
-    );
-}
-
-// Initialize API response state.
+$data = json_decode($clan['clan_json'] ?? '', true);
 $error = null;
-$data = null;
 $members = [];
-
-// Fetch clan data from the API.
-$url = "https://cocproxy.royaleapi.dev/v1/clans/"
-     . rawurlencode($clantag);
-
-$ch = curl_init($url);
-
-curl_setopt_array($ch, [
-    CURLOPT_HTTPHEADER => [
-        "Accept: application/json",
-        "Authorization: Bearer " . $token
-    ],
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_TIMEOUT => 20
-]);
-
-$res = curl_exec($ch);
-
-if ($res === false) {
-    $error = "cURL error: " . curl_error($ch);
+if (!is_array($data)) {
+    $error = $clan['clan_error'] ?: 'Clan data has not been fetched yet. Reload in a few minutes.';
 } else {
-    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-
-    if ($status < 200 || $status >= 300) {
-        $error = "API returned HTTP status: " . $status;
-    }
-}
-
-// Validate and process the API response.
-if ($error === null) {
-    $data = json_decode($res, true);
-
-    if (!is_array($data)) {
-        $error = "Failed to decode API response.";
-    } elseif (isset($data["reason"])) {
-        $error = "API error: " . $data["reason"];
-
-        if (isset($data["message"])) {
-            $error .= " - " . $data["message"];
-        }
-    } elseif (!isset($data["memberList"])
-        || !is_array($data["memberList"])) {
-        $error = "Unexpected API response structure.";
-    } else {
-        $members = $data["memberList"];
-    }
+    $members = $data['memberList'] ?? [];
 }
 ?>
 <!DOCTYPE html>
@@ -241,6 +182,7 @@ if ($error === null) {
 </head>
 
 <body>
+<?php echo nav($clan, '', 'clan'); ?>
 <?php if ($error !== null): ?>
 
     <div class="error">
@@ -375,5 +317,6 @@ if ($error === null) {
     </table>
 
 <?php endif; ?>
+<?php echo POLICY_NOTICE; ?>
 </body>
 </html>
