@@ -130,7 +130,7 @@ function render_side($side, $attacksPerMember) {
       <div><?php echo h($clan["attacks"] ?? 0); ?>/<?php echo h($teamSize * $apm); ?> attacks</div>
     </div>
     <div class="mid">
-      <div class="big"><?php echo h($stateLabels[$state] ?? $state); ?></div>
+      <div class="big"><?php echo empty($war["isCwl"]) ? "" : "CWL: "; echo h($stateLabels[$state] ?? $state); ?></div>
       <div><?php echo h($teamSize); ?> vs <?php echo h($teamSize); ?></div>
     </div>
     <div class="clan">

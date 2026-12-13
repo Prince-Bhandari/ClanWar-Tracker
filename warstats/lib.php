@@ -120,7 +120,33 @@ function db(): PDO {
         war_error TEXT
     )");
     $pdo->exec('CREATE TABLE IF NOT EXISTS attempts (ip TEXT NOT NULL, kind TEXT NOT NULL, ts INTEGER NOT NULL)');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS cwl_wars (
+        clan_tag TEXT NOT NULL,
+        war_tag TEXT NOT NULL,
+        ours INTEGER NOT NULL,
+        done INTEGER NOT NULL,
+        PRIMARY KEY (clan_tag, war_tag)
+    )');
+    add_column($pdo, 'wars', 'war_type', "TEXT NOT NULL DEFAULT 'regular'");
+    add_column($pdo, 'clans', 'cwl_error', 'TEXT');
     return $pdo;
+}
+
+// Upgrades a database made by an earlier version. Names come only from this code.
+function add_column(PDO $db, string $table, string $column, string $definition): void {
+    $has = function () use ($db, $table, $column) {
+        return in_array($column, array_column($db->query("PRAGMA table_info($table)")->fetchAll(), 'name'), true);
+    };
+    if ($has()) {
+        return;
+    }
+    try {
+        $db->exec("ALTER TABLE $table ADD COLUMN $column $definition");
+    } catch (PDOException $e) {
+        if (!$has()) {   // otherwise cron and a page load added it at the same moment
+            throw $e;
+        }
+    }
 }
 
 function meta_get(PDO $db, string $k): ?string {
@@ -166,7 +192,7 @@ function war_result(?int $myStars, ?float $myPct, ?int $oppStars, ?float $oppPct
 }
 
 // Save (or update) a war snapshot. Called while the war is running and once it has ended.
-function ingest_war(PDO $db, string $clanTag, string $timezone, array $war): ?int {
+function ingest_war(PDO $db, string $clanTag, string $timezone, array $war, string $type = 'regular'): ?int {
     $state = $war['state'] ?? '';
     if ($state !== 'inWar' && $state !== 'warEnded') {
         return null;
@@ -191,8 +217,8 @@ function ingest_war(PDO $db, string $clanTag, string $timezone, array $war): ?in
     try {
         $st = $db->prepare('INSERT INTO wars
             (clan_tag, prep_time, end_ts, month, opponent_name, opponent_tag, team_size, attacks_per_member,
-             clan_stars, clan_destruction, opp_stars, opp_destruction, result, finalized, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             clan_stars, clan_destruction, opp_stars, opp_destruction, result, finalized, updated_at, war_type)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(clan_tag, prep_time) DO UPDATE SET
               end_ts = excluded.end_ts, month = excluded.month,
               opponent_name = excluded.opponent_name, opponent_tag = excluded.opponent_tag,
@@ -207,7 +233,7 @@ function ingest_war(PDO $db, string $clanTag, string $timezone, array $war): ?in
             $opp['name'] ?? null, $opp['tag'] ?? null,
             (int)($war['teamSize'] ?? 0), (int)($war['attacksPerMember'] ?? 2),
             $myStars, $myPct, $oppStars, $oppPct,
-            $result, $ended ? 1 : 0, time(),
+            $result, $ended ? 1 : 0, time(), $type,
         ));
 
         $q = $db->prepare('SELECT id FROM wars WHERE clan_tag = ? AND prep_time = ?');
@@ -255,6 +281,65 @@ function finalize_due(PDO $db): int {
     return count($rows);
 }
 
+// Store this clan's Clan War League wars. Returns array(war being played now or null, error or null).
+// The API lists every war in the group, so wars already known to be finished or another clan's are skipped.
+function sync_cwl(PDO $db, string $tag, string $timezone): array {
+    list($group, $err) = api_get('/clans/' . rawurlencode($tag) . '/currentwar/leaguegroup');
+    if ($err !== null) {
+        // "notFound" only means the clan is not in a league right now.
+        return array(null, strpos($err, 'notFound') !== false ? null : $err);
+    }
+    $find = $db->prepare('SELECT ours, done FROM cwl_wars WHERE clan_tag = ? AND war_tag = ?');
+    $save = $db->prepare('INSERT INTO cwl_wars (clan_tag, war_tag, ours, done) VALUES (?, ?, ?, ?)
+                          ON CONFLICT(clan_tag, war_tag) DO UPDATE SET ours = excluded.ours, done = excluded.done');
+    $battle = null;
+    $preparation = null;
+    $error = null;
+    foreach (($group['rounds'] ?? array()) as $round) {
+        $warTags = array_diff($round['warTags'] ?? array(), array('#0'));   // "#0" = not drawn yet
+        $known = array();
+        foreach ($warTags as $warTag) {
+            $find->execute(array($tag, $warTag));
+            $known[$warTag] = $find->fetch() ?: null;
+        }
+        // Each round has one war of ours. Once it is known, ignore the others.
+        foreach ($known as $warTag => $row) {
+            if ($row && $row['ours']) {
+                $warTags = array($warTag);
+            }
+        }
+        foreach ($warTags as $warTag) {
+            $row = $known[$warTag];
+            if ($row && ($row['done'] || !$row['ours'])) {
+                continue;
+            }
+            list($war, $err) = api_get('/clanwarleagues/wars/' . rawurlencode($warTag));
+            if ($err !== null) {
+                $error = $err;
+                continue;
+            }
+            if (($war['opponent']['tag'] ?? '') === $tag) {   // our clan can be listed on either side
+                list($war['clan'], $war['opponent']) = array($war['opponent'], $war['clan']);
+            } elseif (($war['clan']['tag'] ?? '') !== $tag) {
+                $save->execute(array($tag, $warTag, 0, 1));
+                continue;
+            }
+            $war['attacksPerMember'] = 1;
+            $war['isCwl'] = true;
+            ingest_war($db, $tag, $timezone, $war, 'cwl');
+            $state = $war['state'] ?? '';
+            $save->execute(array($tag, $warTag, 1, $state === 'warEnded' ? 1 : 0));
+            if ($state === 'inWar') {
+                $battle = $war;
+            } elseif ($state === 'preparation') {
+                $preparation = $war;
+            }
+            break;
+        }
+    }
+    return array($battle ?? $preparation, $error);
+}
+
 // Fetch one clan and its current war and store both. Pages only ever show this stored copy.
 // A failed request keeps the previous data and records the error.
 function refresh_clan(PDO $db, string $tag, bool $force = false): array {
@@ -291,15 +376,30 @@ function refresh_clan(PDO $db, string $tag, bool $force = false): array {
     if ($err === null && !isset($war['state'])) {
         $err = 'Unexpected API response for the current war';
     }
+    if ($err === null) {
+        ingest_war($db, $tag, $row['timezone'], $war);
+    }
+
+    list($cwlWar, $cwlErr) = sync_cwl($db, $tag, $row['timezone']);
+    clan_update($db, $tag, array('cwl_error' => $cwlErr));
+    if ($cwlErr !== null) {
+        $errors[] = $cwlErr;
+    }
+    // During CWL the regular endpoint has no war to show, so show the league war instead.
+    if ($cwlWar && ($err !== null || !in_array($war['state'], array('preparation', 'inWar'), true))) {
+        $war = $cwlWar;
+        $err = null;
+    }
+
     if ($err !== null) {
         $errors[] = $err;
         clan_update($db, $tag, array('war_error' => $err));
     } else {
         clan_update($db, $tag, array('war_json' => json_encode($war), 'war_at' => time(), 'war_error' => null));
-        ingest_war($db, $tag, $row['timezone'], $war);
     }
     finalize_due($db);
-    return $errors ? array('error', implode('; ', array_unique($errors))) : array('ok', $war['state']);
+    return $errors ? array('error', implode('; ', array_unique($errors)))
+                   : array('ok', $war['state'] . (empty($war['isCwl']) ? '' : ' (CWL)'));
 }
 
 // Check every approved clan. One clan failing does not stop the others.
