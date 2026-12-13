@@ -1,0 +1,235 @@
+<?php
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
+require __DIR__ . '/lib.php';
+
+$fatal = null;
+$pollStatus = null;
+$pollInfo = '';
+$months = array();
+$rows = array();
+$wars = array();
+$lastPoll = null;
+$lastState = null;
+$lastError = null;
+
+$tz = new DateTimeZone(DISPLAY_TZ);
+$thisMonth = (new DateTimeImmutable('now', $tz))->format('Y-m');
+
+$sorts = array(
+    'stars'    => 'Stars',
+    'pct'      => 'Total %',
+    'avgpct'   => 'Avg % / attack',
+    'avgstars' => 'Avg stars / attack',
+    'wars'     => 'Wars',
+    'attacks'  => 'Attacks used',
+);
+$sort = $_GET['sort'] ?? 'stars';
+if (!isset($sorts[$sort])) {
+    $sort = 'stars';
+}
+
+try {
+    $db = db();
+    list($pollStatus, $pollInfo) = collect($db, false);
+
+    $months = $db->query('SELECT DISTINCT month FROM wars WHERE finalized = 1 ORDER BY month DESC')
+                 ->fetchAll(PDO::FETCH_COLUMN);
+    $month = $_GET['month'] ?? '';
+    if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
+        $month = in_array($thisMonth, $months, true) || !$months ? $thisMonth : $months[0];
+    }
+    if (!in_array($month, $months, true)) {
+        array_unshift($months, $month);
+    }
+
+    $st = $db->prepare('SELECT wp.player_tag, wp.name, wp.attacks_used, wp.stars, wp.destruction,
+                               w.attacks_per_member, w.end_ts
+                        FROM war_players wp JOIN wars w ON w.id = wp.war_id
+                        WHERE w.finalized = 1 AND w.month = ?
+                        ORDER BY w.end_ts ASC');
+    $st->execute(array($month));
+    $players = array();
+    foreach ($st->fetchAll() as $r) {
+        $t = $r['player_tag'];
+        if (!isset($players[$t])) {
+            $players[$t] = array('name' => $r['name'], 'wars' => 0, 'attacks' => 0,
+                                 'possible' => 0, 'stars' => 0, 'pct' => 0.0);
+        }
+        $p = &$players[$t];
+        $p['name'] = $r['name'];            // latest name wins (rows are oldest first)
+        $p['wars'] += 1;
+        $p['attacks'] += (int)$r['attacks_used'];
+        $p['possible'] += (int)$r['attacks_per_member'];
+        $p['stars'] += (int)$r['stars'];
+        $p['pct'] += (float)$r['destruction'];
+        unset($p);
+    }
+    foreach ($players as $tag => $p) {
+        $p['tag'] = $tag;
+        $p['avgpct'] = $p['attacks'] > 0 ? $p['pct'] / $p['attacks'] : 0;
+        $p['avgstars'] = $p['attacks'] > 0 ? $p['stars'] / $p['attacks'] : 0;
+        $rows[] = $p;
+    }
+    usort($rows, function ($a, $b) use ($sort) {
+        $c = $b[$sort] <=> $a[$sort];
+        if ($c !== 0) {
+            return $c;
+        }
+        $c = $b['stars'] <=> $a['stars'];
+        if ($c !== 0) {
+            return $c;
+        }
+        $c = $b['pct'] <=> $a['pct'];
+        return $c !== 0 ? $c : strcasecmp($a['name'], $b['name']);
+    });
+
+    $st = $db->prepare('SELECT * FROM wars WHERE finalized = 1 AND month = ? ORDER BY end_ts DESC');
+    $st->execute(array($month));
+    $wars = $st->fetchAll();
+
+    $lastPoll = meta_get($db, 'last_poll');
+    $lastState = meta_get($db, 'last_state');
+    $lastError = meta_get($db, 'last_error');
+} catch (Throwable $e) {
+    $fatal = $e->getMessage();
+    $month = $thisMonth;
+}
+
+$stateLabels = array(
+    'notInWar' => 'not in a war', 'preparation' => 'in preparation day',
+    'inWar' => 'on battle day (tracked live, saved when it ends)', 'warEnded' => 'war just ended (saved)',
+);
+function month_label(string $m): string {
+    $d = DateTimeImmutable::createFromFormat('Y-m-d', $m . '-01');
+    return $d ? $d->format('F Y') : $m;
+}
+?><!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>War stats leaderboard</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; margin: 15px; color: #222; }
+    h1 { margin: 0 0 5px; }
+    h2 { margin: 25px 0 8px; }
+    .error { background: #fdd; border: 1px solid #c00; color: #800; padding: 10px; margin: 10px 0; white-space: pre-wrap; }
+    .status { color: #555; margin: 5px 0 15px; font-size: 0.95em; }
+    form { margin: 10px 0; }
+    select { padding: 4px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: 7px 9px; text-align: right; border-bottom: 1px solid #ddd; white-space: nowrap; }
+    th:nth-child(1), td:nth-child(1), th:nth-child(2), td:nth-child(2) { text-align: left; }
+    thead th { background: #aaa; color: #fff; text-shadow: 1px 1px 0 #000; }
+    thead th a { color: #fff; text-decoration: none; }
+    thead th.active { background: #777; }
+    tbody tr:nth-child(even) { background: #f2f2f2; }
+    tbody tr:hover { background: #f5f5f5; }
+    .star { color: #e6a800; }
+    .grey { color: grey; }
+    .win { color: #1a7f1a; font-weight: bold; }
+    .loss { color: #b00; font-weight: bold; }
+    .tie { color: #666; font-weight: bold; }
+    .empty { background: #eee; border-radius: 10px; padding: 20px; text-align: center; }
+    .scroll { overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <h1>War stats leaderboard</h1>
+<?php if ($fatal !== null): ?>
+  <div class="error"><?php echo h($fatal); ?></div>
+<?php else: ?>
+  <div class="status">
+    Clan <?php echo h(CLAN_TAG); ?> is currently <?php echo h($stateLabels[$lastState ?? ''] ?? ($lastState ?: 'unknown')); ?>.
+    Last API check: <?php echo $lastPoll ? h((new DateTimeImmutable('@' . $lastPoll))->setTimezone($tz)->format('d M Y, H:i')) : 'never'; ?>
+    (<?php echo h(DISPLAY_TZ); ?>).
+  </div>
+<?php if ($pollStatus === 'error'): ?>
+  <div class="error"><?php echo h($pollInfo); ?></div>
+<?php elseif ($lastError): ?>
+  <div class="error">Last background check failed: <?php echo h($lastError); ?></div>
+<?php endif; ?>
+
+  <form method="get">
+    Month:
+    <select name="month" onchange="this.form.submit()">
+<?php foreach ($months as $m): ?>
+      <option value="<?php echo h($m); ?>"<?php echo $m === $month ? ' selected' : ''; ?>><?php echo h(month_label($m)); ?></option>
+<?php endforeach; ?>
+    </select>
+    &nbsp; Rank by:
+    <select name="sort" onchange="this.form.submit()">
+<?php foreach ($sorts as $k => $label): ?>
+      <option value="<?php echo h($k); ?>"<?php echo $k === $sort ? ' selected' : ''; ?>><?php echo h($label); ?></option>
+<?php endforeach; ?>
+    </select>
+    <noscript><button type="submit">Go</button></noscript>
+  </form>
+
+  <h2>Leaderboard &ndash; <?php echo h(month_label($month)); ?></h2>
+<?php if (!$rows): ?>
+  <div class="empty">No finished wars recorded for this month yet.</div>
+<?php else: ?>
+  <div class="scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>#</th><th>Player</th>
+<?php
+$cols = array('wars' => 'Wars', 'attacks' => 'Attacks used', 'stars' => 'Stars', 'pct' => 'Total %',
+              'avgpct' => 'Avg % / attack', 'avgstars' => 'Avg stars / attack');
+foreach ($cols as $k => $label):
+    $q = http_build_query(array('month' => $month, 'sort' => $k));
+?>
+        <th class="<?php echo $k === $sort ? 'active' : ''; ?>"><a href="?<?php echo h($q); ?>"><?php echo h($label); ?></a></th>
+<?php endforeach; ?>
+        <th>Missed attacks</th>
+      </tr>
+    </thead>
+    <tbody>
+<?php foreach ($rows as $i => $p): ?>
+      <tr>
+        <td><?php echo $i + 1; ?></td>
+        <td><b><?php echo h($p['name']); ?></b> <span class="grey"><?php echo h($p['tag']); ?></span></td>
+        <td><?php echo h($p['wars']); ?></td>
+        <td><?php echo h($p['attacks']); ?>/<?php echo h($p['possible']); ?></td>
+        <td><span class="star">&#9733;</span> <?php echo h($p['stars']); ?></td>
+        <td><?php echo h(number_format($p['pct'], 0)); ?>%</td>
+        <td><?php echo h(number_format($p['avgpct'], 1)); ?>%</td>
+        <td><?php echo h(number_format($p['avgstars'], 2)); ?></td>
+        <td><?php echo h($p['possible'] - $p['attacks']); ?></td>
+      </tr>
+<?php endforeach; ?>
+    </tbody>
+  </table>
+  </div>
+<?php endif; ?>
+
+  <h2>Wars counted</h2>
+<?php if (!$wars): ?>
+  <div class="empty">Nothing yet.</div>
+<?php else: ?>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Ended</th><th>Opponent</th><th>Size</th><th>Result</th><th>Our stars</th><th>Their stars</th><th>Our %</th><th>Their %</th></tr></thead>
+    <tbody>
+<?php foreach ($wars as $w): ?>
+      <tr>
+        <td><?php echo h((new DateTimeImmutable('@' . $w['end_ts']))->setTimezone($tz)->format('d M Y, H:i')); ?></td>
+        <td><?php echo h($w['opponent_name']); ?></td>
+        <td><?php echo h($w['team_size']); ?></td>
+        <td class="<?php echo h($w['result']); ?>"><?php echo h(strtoupper((string)$w['result'])); ?></td>
+        <td><?php echo h($w['clan_stars']); ?></td>
+        <td><?php echo h($w['opp_stars']); ?></td>
+        <td><?php echo h(number_format((float)$w['clan_destruction'], 2)); ?>%</td>
+        <td><?php echo h(number_format((float)$w['opp_destruction'], 2)); ?>%</td>
+      </tr>
+<?php endforeach; ?>
+    </tbody>
+  </table>
+  </div>
+<?php endif; ?>
+<?php endif; ?>
+</body>
+</html>

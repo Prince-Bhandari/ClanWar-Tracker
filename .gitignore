@@ -1,0 +1,8 @@
+# secrets and local data
+coc-config.php
+warstats-data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.log
+.env
