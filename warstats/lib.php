@@ -2,7 +2,7 @@
 // Shared helpers for the war stats tracker.
 
 const CLAN_TAG = '#P92CGLQ2';
-const API_TOKEN = 'PASTE_API_TOKEN_HERE';
+require '/var/www/coc-config.php';   // defines API_TOKEN; kept outside the web folder
 const DISPLAY_TZ = 'Asia/Kolkata';
 const DEFAULT_DATA_DIR = '/var/www/html/COC/warstats-data';
 const POLL_THROTTLE = 120;   // seconds between API calls when triggered from the web page

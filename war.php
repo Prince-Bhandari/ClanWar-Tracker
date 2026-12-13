@@ -3,7 +3,7 @@ ini_set('display_errors', 1);
 error_reporting(E_ALL);
 
 $clantag = "#P92CGLQ2";
-$token = "PASTE_API_TOKEN_HERE";
+require '/var/www/coc-config.php';   // defines API_TOKEN; kept outside the web folder
 $displayTz = "Asia/Kolkata";
 
 function h($v) {
@@ -34,10 +34,8 @@ $url = "https://cocproxy.royaleapi.dev/v1/clans/" . rawurlencode($clantag) . "/c
 $ch = curl_init($url);
 curl_setopt($ch, CURLOPT_HTTPHEADER, array(
     "Accept: application/json",
-    "Authorization: Bearer " . $token
+    "Authorization: Bearer " . API_TOKEN
 ));
-curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 curl_setopt($ch, CURLOPT_TIMEOUT, 20);
 

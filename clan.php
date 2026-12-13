@@ -5,7 +5,8 @@ error_reporting(E_ALL);
 
 // Configuration
 $clantag = "#P92CGLQ2";
-$token = "PASTE_API_TOKEN_HERE"; // TODO 2: Dont Hardcode Token.
+require '/var/www/coc-config.php';   // defines API_TOKEN; kept outside the web folder
+$token = defined("API_TOKEN") ? API_TOKEN : "";
 
 if ($token === false || $token === "") {
     die("API token is not configured.");
