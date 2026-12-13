@@ -31,7 +31,7 @@ Needs PHP with the curl and SQLite extensions. The paths below assume the site i
 
 4. Create the data folder:
 
-       sudo install -d -o www-data -g www-data -m 750 /var/www/html/COC/warstats-data
+       sudo install -d -o www-data -g www-data -m 750 /var/www/warstats-data
 
 5. Set the owner password and your clan password:
 
@@ -39,7 +39,7 @@ Needs PHP with the curl and SQLite extensions. The paths below assume the site i
 
 6. Add the cron job with `sudo crontab -u www-data -e`:
 
-       */3 * * * * /usr/bin/php /var/www/html/COC/warstats/collect.php >> /var/www/html/COC/warstats-data/cron.log 2>&1
+       */3 * * * * /usr/bin/php /var/www/html/COC/warstats/collect.php >> /var/www/warstats-data/cron.log 2>&1
 
 Each clan's war log must be public.
 
@@ -47,7 +47,6 @@ Each clan's war log must be public.
 
 - Clan War League wars are not counted yet.
 - Use HTTPS before putting the site on the internet, or passwords travel unprotected.
-- The data folder is inside the web folder. Block web access to it or move it before going public.
 
 ## Notice
 

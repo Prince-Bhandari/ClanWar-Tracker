@@ -3,7 +3,7 @@
 require getenv('WARSTATS_CONFIG') ?: '/var/www/coc-config.php';   // defines API_TOKEN; kept outside the web folder
 
 const DEFAULT_TZ = 'Asia/Kolkata';
-const DEFAULT_DATA_DIR = '/var/www/html/COC/warstats-data';
+const DEFAULT_DATA_DIR = '/var/www/warstats-data';   // outside the web folder
 const POLL_THROTTLE = 120;   // seconds between API checks of one clan when triggered from a web page
 
 function h($v) {
