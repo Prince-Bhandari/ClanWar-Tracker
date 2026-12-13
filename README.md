@@ -1,16 +1,21 @@
 # Clash of Clans war tracker
 
-PHP pages for a clan overview, the current war and a monthly war leaderboard.
+PHP pages for a clan overview, the current war and a monthly war leaderboard. Several clans can share one site. Each clan has its own password, and the site owner approves new clans.
 
 ## Layout
 
 | Path | Purpose |
 | --- | --- |
+| `index.php` | Clan sign-in |
+| `request.php` | Request to add a clan |
+| `admin.php` | Site owner: approve clans, reset passwords |
 | `clan.php` | Clan overview and members |
 | `war.php` | Current war |
 | `warstats/index.php` | Monthly leaderboard |
 | `warstats/collect.php` | Cron script that stores war data |
-| `warstats/lib.php` | Shared code |
+| `warstats/lib.php` | Database, API and statistics |
+| `warstats/web.php` | Sessions, passwords and navigation |
+| `warstats/setup.php` | One-time command-line setup |
 | `config/coc-config.example.php` | Template for the API token |
 
 ## Setup (Ubuntu, Apache)
@@ -18,7 +23,7 @@ PHP pages for a clan overview, the current war and a monthly war leaderboard.
 Needs PHP with the curl and SQLite extensions. The paths below assume the site is in `/var/www/html/COC`.
 
 1. Create a token at https://developer.clashofclans.com with allowed IP `45.79.218.79` (RoyaleAPI proxy).
-2. Copy `clan.php`, `war.php` and `warstats/` into `/var/www/html/COC/`.
+2. Copy `index.php`, `request.php`, `admin.php`, `clan.php`, `war.php` and `warstats/` into `/var/www/html/COC/`.
 3. Install the config, then add your token:
 
        sudo install -o root -g www-data -m 640 config/coc-config.example.php /var/www/coc-config.php
@@ -26,18 +31,22 @@ Needs PHP with the curl and SQLite extensions. The paths below assume the site i
 
 4. Create the data folder:
 
-       sudo install -d -o www-data -g www-data -m 750 /var/www/html/COC/warstats-data
+       sudo install -d -o www-data -g www-data -m 750 /var/www/warstats-data
 
-5. Add the cron job with `sudo crontab -u www-data -e`:
+5. Set the owner password and your clan password:
 
-       */3 * * * * /usr/bin/php /var/www/html/COC/warstats/collect.php >> /var/www/html/COC/warstats-data/cron.log 2>&1
+       sudo -u www-data php /var/www/html/COC/warstats/setup.php
 
-The clan tag is set in `clan.php`, `war.php` and `warstats/lib.php`. The clan war log must be public.
+6. Add the cron job with `sudo crontab -u www-data -e`:
+
+       */3 * * * * /usr/bin/php /var/www/html/COC/warstats/collect.php >> /var/www/warstats-data/cron.log 2>&1
+
+Each clan's war log must be public.
 
 ## Known limits
 
 - Clan War League wars are not counted yet.
-- The data folder is inside the web folder. Block web access to it or move it before going public.
+- Use HTTPS before putting the site on the internet, or passwords travel unprotected.
 
 ## Notice
 

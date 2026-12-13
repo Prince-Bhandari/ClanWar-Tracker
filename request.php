@@ -1,0 +1,58 @@
+<?php
+// Anyone can ask for a clan to be added. Nothing is tracked until the site owner approves it.
+require __DIR__ . '/warstats/web.php';
+const MAX_PENDING = 20;
+$db = db();
+$error = '';
+$done = false;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf();
+    $tag = normalize_tag(param($_POST, 'clan'));
+    $password = param($_POST, 'password');
+    $timezone = param($_POST, 'timezone');
+    $pending = (int)$db->query("SELECT COUNT(*) FROM clans WHERE status = 'pending'")->fetchColumn();
+    if (!$tag) {
+        $error = 'That does not look like a clan tag. Copy it from the clan page in the game.';
+    } elseif (strlen($password) < 8 || strlen($password) > 72) {
+        $error = 'Choose a password of 8 to 72 characters.';
+    } elseif (!in_array($timezone, DateTimeZone::listIdentifiers(), true)) {
+        $error = 'Choose a time zone from the list.';
+    } elseif (too_many($db, 'request', 3, 3600) || $pending >= MAX_PENDING) {
+        $error = 'Too many requests are waiting. Try again later.';
+    } elseif (clan_get($db, $tag)) {
+        $error = 'That clan has already been added or requested. Ask the site owner for help.';
+    } else {
+        record_attempt($db, 'request');
+        $db->prepare('INSERT INTO clans (tag, timezone, password_hash, created_at) VALUES (?, ?, ?, ?)')
+           ->execute(array($tag, $timezone, password_hash($password, PASSWORD_DEFAULT), time()));
+        $done = true;
+    }
+}
+
+page_start('Add your clan');
+if ($done) {
+    echo '<p class="ok">Request sent. You can sign in once the site owner approves it.</p><p><a href="index.php">Back</a></p>';
+    page_end();
+    exit;
+}
+if ($error) {
+    echo '<p class="error">' . h($error) . '</p>';
+}
+$selected = param($_POST, 'timezone') ?: DEFAULT_TZ;
+?>
+<p>Your clan's war log must be set to public in the game. War history starts from the day the clan is approved.</p>
+<form method="post">
+  <?php echo csrf_field(); ?>
+  <label>Clan tag<br><input name="clan" required placeholder="#ABC123" value="<?php echo h(param($_POST, 'clan')); ?>"></label>
+  <label>Password for your clanmates (8 characters or more)<br><input type="password" name="password" minlength="8" maxlength="72" required></label>
+  <label>Time zone (decides which month a war counts in)<br>
+    <select name="timezone">
+<?php foreach (DateTimeZone::listIdentifiers() as $z): ?>
+      <option<?php echo $z === $selected ? ' selected' : ''; ?>><?php echo h($z); ?></option>
+<?php endforeach; ?>
+    </select></label>
+  <button>Send request</button>
+</form>
+<p><a href="index.php">Back</a></p>
+<?php page_end();

@@ -1,17 +1,10 @@
 <?php
-ini_set('display_errors', 1);
-error_reporting(E_ALL);
-require __DIR__ . '/lib.php';
+require __DIR__ . '/web.php';
 
 $fatal = null;
-$pollStatus = null;
-$pollInfo = '';
 $months = array();
 $rows = array();
 $wars = array();
-$lastPoll = null;
-$lastState = null;
-$lastError = null;
 $members = array();
 $membersAt = null;
 $membersError = null;
@@ -20,7 +13,10 @@ $idle = 0;
 $markLeft = !empty($_GET['mark']);
 $hideLeft = !empty($_GET['hide']);
 
-$tz = new DateTimeZone(DISPLAY_TZ);
+$db = db();
+$clan = require_clan($db, '../');
+$clanTag = $clan['tag'];
+$tz = new DateTimeZone($clan['timezone']);
 $thisMonth = (new DateTimeImmutable('now', $tz))->format('Y-m');
 
 $sorts = array(
@@ -31,22 +27,23 @@ $sorts = array(
     'wars'     => 'Wars',
     'attacks'  => 'Attacks used',
 );
-$sort = $_GET['sort'] ?? 'stars';
+$sort = param($_GET, 'sort') ?: 'stars';
 if (!isset($sorts[$sort])) {
     $sort = 'stars';
 }
 
 try {
-    $db = db();
-    list($pollStatus, $pollInfo) = collect($db, false);
+    refresh_clan($db, $clanTag);
+    $clan = clan_get($db, $clanTag);
 
-    $months = $db->query('SELECT DISTINCT month FROM wars WHERE finalized = 1 ORDER BY month DESC')
-                 ->fetchAll(PDO::FETCH_COLUMN);
-    $members = current_members($db);
-    $membersAt = meta_get($db, 'members_at');
-    $membersError = meta_get($db, 'members_error');
+    $st = $db->prepare('SELECT DISTINCT month FROM wars WHERE clan_tag = ? AND finalized = 1 ORDER BY month DESC');
+    $st->execute(array($clanTag));
+    $months = $st->fetchAll(PDO::FETCH_COLUMN);
+    $members = current_members($clan);
+    $membersAt = $clan['members_at'];
+    $membersError = $clan['clan_error'];
 
-    $month = $_GET['month'] ?? '';
+    $month = param($_GET, 'month');
     if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
         // The current month is worth showing even before its first war ends, as it lists every member.
         $month = in_array($thisMonth, $months, true) || !$months || $members ? $thisMonth : $months[0];
@@ -61,9 +58,9 @@ try {
     $st = $db->prepare('SELECT wp.player_tag, wp.name, wp.attacks_used, wp.stars, wp.destruction,
                                w.attacks_per_member, w.end_ts
                         FROM war_players wp JOIN wars w ON w.id = wp.war_id
-                        WHERE w.finalized = 1 AND w.month = ?
+                        WHERE w.clan_tag = ? AND w.finalized = 1 AND w.month = ?
                         ORDER BY w.end_ts ASC');
-    $st->execute(array($month));
+    $st->execute(array($clanTag, $month));
     $players = array();
     foreach ($st->fetchAll() as $r) {
         $t = $r['player_tag'];
@@ -89,8 +86,10 @@ try {
                                        'possible' => 0, 'stars' => 0, 'pct' => 0.0);
             }
         }
-        $inWarNow = array_flip($db->query('SELECT wp.player_tag FROM war_players wp
-            JOIN wars w ON w.id = wp.war_id WHERE w.finalized = 0')->fetchAll(PDO::FETCH_COLUMN));
+        $st = $db->prepare('SELECT wp.player_tag FROM war_players wp
+            JOIN wars w ON w.id = wp.war_id WHERE w.clan_tag = ? AND w.finalized = 0');
+        $st->execute(array($clanTag));
+        $inWarNow = array_flip($st->fetchAll(PDO::FETCH_COLUMN));
     }
     foreach ($players as $tag => $p) {
         $p['tag'] = $tag;
@@ -125,15 +124,12 @@ try {
         return $c !== 0 ? $c : strcasecmp($a['name'], $b['name']);
     });
 
-    $st = $db->prepare('SELECT * FROM wars WHERE finalized = 1 AND month = ? ORDER BY end_ts DESC');
-    $st->execute(array($month));
+    $st = $db->prepare('SELECT * FROM wars WHERE clan_tag = ? AND finalized = 1 AND month = ? ORDER BY end_ts DESC');
+    $st->execute(array($clanTag, $month));
     $wars = $st->fetchAll();
-
-    $lastPoll = meta_get($db, 'last_poll');
-    $lastState = meta_get($db, 'last_state');
-    $lastError = meta_get($db, 'last_error');
 } catch (Throwable $e) {
-    $fatal = $e->getMessage();
+    error_log('war tracker: ' . $e);
+    $fatal = 'Could not load the leaderboard. The details are in the server log.';
     $month = $thisMonth;
 }
 
@@ -183,22 +179,24 @@ function month_label(string $m): string {
   </style>
 </head>
 <body>
+  <?php echo nav($clan, '../', 'board'); ?>
   <h1>War stats leaderboard</h1>
 <?php if ($fatal !== null): ?>
   <div class="error"><?php echo h($fatal); ?></div>
 <?php else: ?>
   <div class="status">
-    Clan <?php echo h(CLAN_TAG); ?> is currently <?php echo h($stateLabels[$lastState ?? ''] ?? ($lastState ?: 'unknown')); ?>.
-    Last API check: <?php echo $lastPoll ? h((new DateTimeImmutable('@' . $lastPoll))->setTimezone($tz)->format('d M Y, H:i')) : 'never'; ?>
-    (<?php echo h(DISPLAY_TZ); ?>).
+    <?php echo h($clan['name'] ?: $clan['tag']); ?> is currently <?php
+      $state = json_decode($clan['war_json'] ?? '', true)['state'] ?? '';
+      echo h($stateLabels[$state] ?? ($state ?: 'unknown')); ?>.
+    Last war check: <?php echo $clan['war_at'] ? h((new DateTimeImmutable('@' . $clan['war_at']))->setTimezone($tz)->format('d M Y, H:i')) : 'never'; ?>
+    (<?php echo h($clan['timezone']); ?>).
   </div>
-<?php if ($pollStatus === 'error'): ?>
-  <div class="error"><?php echo h($pollInfo); ?></div>
-<?php elseif ($lastError): ?>
-  <div class="error">Last background check failed: <?php echo h($lastError); ?></div>
+<?php if ($clan['war_error']): ?>
+  <div class="error">The last war check failed: <?php echo h($clan['war_error']); ?></div>
 <?php endif; ?>
 
   <form method="get">
+    <input type="hidden" name="clan" value="<?php echo h($clan['tag']); ?>">
     Month:
     <select name="month" onchange="this.form.submit()">
 <?php foreach ($months as $m): ?>
@@ -242,7 +240,7 @@ function month_label(string $m): string {
 $cols = array('wars' => 'Wars', 'attacks' => 'Attacks used', 'stars' => 'Stars', 'pct' => 'Total %',
               'avgpct' => 'Avg % / attack', 'avgstars' => 'Avg stars / attack');
 foreach ($cols as $k => $label):
-    $q = http_build_query(array('month' => $month, 'sort' => $k)
+    $q = http_build_query(array('clan' => $clan['tag'], 'month' => $month, 'sort' => $k)
                           + ($markLeft ? array('mark' => 1) : array())
                           + ($hideLeft ? array('hide' => 1) : array()));
 ?>
@@ -302,5 +300,6 @@ foreach ($cols as $k => $label):
   </div>
 <?php endif; ?>
 <?php endif; ?>
+<?php echo POLICY_NOTICE; ?>
 </body>
 </html>
