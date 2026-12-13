@@ -217,8 +217,37 @@ function finalize_due(PDO $db): int {
     return count($rows);
 }
 
+// Remember who is in the clan right now (tag => name). The old list is kept if the API call fails.
+function sync_members(PDO $db, bool $force = false): void {
+    if (!$force && time() - (int)meta_get($db, 'members_at') < POLL_THROTTLE) {
+        return;
+    }
+    list($clan, $err) = api_get('/clans/' . rawurlencode(CLAN_TAG));
+    if ($err === null && empty($clan['memberList'])) {
+        $err = 'API returned no member list';
+    }
+    if ($err !== null) {
+        meta_set($db, 'members_error', $err);
+        return;
+    }
+    $members = array();
+    foreach ($clan['memberList'] as $m) {
+        $members[$m['tag']] = $m['name'] ?? '';
+    }
+    meta_set($db, 'members', json_encode($members));
+    meta_set($db, 'members_at', (string)time());
+    meta_set($db, 'members_error', '');
+}
+
+// Current members as tag => name. Empty until the first successful sync.
+function current_members(PDO $db): array {
+    $m = json_decode(meta_get($db, 'members') ?? '', true);
+    return is_array($m) ? $m : array();
+}
+
 // Poll the API and store whatever there is to store.
 function collect(PDO $db, bool $force = false): array {
+    sync_members($db, $force);
     $last = (int)meta_get($db, 'last_poll');
     if (!$force && time() - $last < POLL_THROTTLE) {
         return array('skipped', meta_get($db, 'last_state') ?? '');

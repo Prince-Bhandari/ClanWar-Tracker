@@ -12,6 +12,13 @@ $wars = array();
 $lastPoll = null;
 $lastState = null;
 $lastError = null;
+$members = array();
+$membersAt = null;
+$membersError = null;
+$idle = 0;
+
+$markLeft = !empty($_GET['mark']);
+$hideLeft = !empty($_GET['hide']);
 
 $tz = new DateTimeZone(DISPLAY_TZ);
 $thisMonth = (new DateTimeImmutable('now', $tz))->format('Y-m');
@@ -35,13 +42,21 @@ try {
 
     $months = $db->query('SELECT DISTINCT month FROM wars WHERE finalized = 1 ORDER BY month DESC')
                  ->fetchAll(PDO::FETCH_COLUMN);
+    $members = current_members($db);
+    $membersAt = meta_get($db, 'members_at');
+    $membersError = meta_get($db, 'members_error');
+
     $month = $_GET['month'] ?? '';
     if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
-        $month = in_array($thisMonth, $months, true) || !$months ? $thisMonth : $months[0];
+        // The current month is worth showing even before its first war ends, as it lists every member.
+        $month = in_array($thisMonth, $months, true) || !$months || $members ? $thisMonth : $months[0];
     }
-    if (!in_array($month, $months, true)) {
-        array_unshift($months, $month);
+    foreach (array($thisMonth, $month) as $m) {
+        if (!in_array($m, $months, true)) {
+            $months[] = $m;
+        }
     }
+    rsort($months);
 
     $st = $db->prepare('SELECT wp.player_tag, wp.name, wp.attacks_used, wp.stars, wp.destruction,
                                w.attacks_per_member, w.end_ts
@@ -65,13 +80,39 @@ try {
         $p['pct'] += (float)$r['destruction'];
         unset($p);
     }
+    $inWarNow = array();
+    if ($month === $thisMonth) {
+        // Add current members who have no finished war this month.
+        foreach ($members as $tag => $name) {
+            if (!isset($players[$tag])) {
+                $players[$tag] = array('name' => $name, 'wars' => 0, 'attacks' => 0,
+                                       'possible' => 0, 'stars' => 0, 'pct' => 0.0);
+            }
+        }
+        $inWarNow = array_flip($db->query('SELECT wp.player_tag FROM war_players wp
+            JOIN wars w ON w.id = wp.war_id WHERE w.finalized = 0')->fetchAll(PDO::FETCH_COLUMN));
+    }
     foreach ($players as $tag => $p) {
         $p['tag'] = $tag;
+        // Without a member list nobody can be said to have left.
+        $p['left'] = $members && !isset($members[$tag]);
+        if ($hideLeft && $p['left']) {
+            continue;
+        }
+        $p['in_war'] = isset($inWarNow[$tag]);
+        if ($p['wars'] === 0) {
+            $idle++;
+        }
         $p['avgpct'] = $p['attacks'] > 0 ? $p['pct'] / $p['attacks'] : 0;
         $p['avgstars'] = $p['attacks'] > 0 ? $p['stars'] / $p['attacks'] : 0;
         $rows[] = $p;
     }
     usort($rows, function ($a, $b) use ($sort) {
+        // Members with no wars always go to the bottom.
+        $c = ($a['wars'] === 0) <=> ($b['wars'] === 0);
+        if ($c !== 0) {
+            return $c;
+        }
         $c = $b[$sort] <=> $a[$sort];
         if ($c !== 0) {
             return $c;
@@ -118,6 +159,8 @@ function month_label(string $m): string {
     .status { color: #555; margin: 5px 0 15px; font-size: 0.95em; }
     form { margin: 10px 0; }
     select { padding: 4px; }
+    .toggles { margin-top: 10px; }
+    .toggles label { display: inline-block; margin-right: 18px; }
     table { border-collapse: collapse; width: 100%; }
     th, td { padding: 7px 9px; text-align: right; border-bottom: 1px solid #ddd; white-space: nowrap; }
     th:nth-child(1), td:nth-child(1), th:nth-child(2), td:nth-child(2) { text-align: left; }
@@ -131,6 +174,10 @@ function month_label(string $m): string {
     .win { color: #1a7f1a; font-weight: bold; }
     .loss { color: #b00; font-weight: bold; }
     .tie { color: #666; font-weight: bold; }
+    tbody tr.left td { background: #fdd; }
+    tbody tr.left b, .left-tag { color: #b00; }
+    .left-tag, .war-tag { font-size: 0.85em; }
+    .war-tag { color: #1a7f1a; }
     .empty { background: #eee; border-radius: 10px; padding: 20px; text-align: center; }
     .scroll { overflow-x: auto; }
   </style>
@@ -164,13 +211,28 @@ function month_label(string $m): string {
       <option value="<?php echo h($k); ?>"<?php echo $k === $sort ? ' selected' : ''; ?>><?php echo h($label); ?></option>
 <?php endforeach; ?>
     </select>
+    <div class="toggles">
+      <label><input type="checkbox" name="mark" value="1" onchange="this.form.submit()"<?php echo $markLeft ? ' checked' : ''; ?>> Mark players not in clan red</label>
+      <label><input type="checkbox" name="hide" value="1" onchange="this.form.submit()"<?php echo $hideLeft ? ' checked' : ''; ?>> Hide players not in clan</label>
+    </div>
     <noscript><button type="submit">Go</button></noscript>
   </form>
+
+<?php if ($membersError): ?>
+  <div class="error">Could not refresh the member list: <?php echo h($membersError); ?><?php
+    echo $membersAt ? h(' (using the list from ' . (new DateTimeImmutable('@' . $membersAt))->setTimezone($tz)->format('d M Y, H:i') . ')') : ''; ?></div>
+<?php endif; ?>
+<?php if (!$members && ($markLeft || $hideLeft)): ?>
+  <div class="error">The member list has not been fetched yet, so no player can be marked or hidden.</div>
+<?php endif; ?>
 
   <h2>Leaderboard &ndash; <?php echo h(month_label($month)); ?></h2>
 <?php if (!$rows): ?>
   <div class="empty">No finished wars recorded for this month yet.</div>
 <?php else: ?>
+<?php if ($month === $thisMonth && $members): ?>
+  <div class="status">Members with no finished war this month: <b><?php echo h($idle); ?></b> (listed at the bottom).</div>
+<?php endif; ?>
   <div class="scroll">
   <table>
     <thead>
@@ -180,7 +242,9 @@ function month_label(string $m): string {
 $cols = array('wars' => 'Wars', 'attacks' => 'Attacks used', 'stars' => 'Stars', 'pct' => 'Total %',
               'avgpct' => 'Avg % / attack', 'avgstars' => 'Avg stars / attack');
 foreach ($cols as $k => $label):
-    $q = http_build_query(array('month' => $month, 'sort' => $k));
+    $q = http_build_query(array('month' => $month, 'sort' => $k)
+                          + ($markLeft ? array('mark' => 1) : array())
+                          + ($hideLeft ? array('hide' => 1) : array()));
 ?>
         <th class="<?php echo $k === $sort ? 'active' : ''; ?>"><a href="?<?php echo h($q); ?>"><?php echo h($label); ?></a></th>
 <?php endforeach; ?>
@@ -189,9 +253,16 @@ foreach ($cols as $k => $label):
     </thead>
     <tbody>
 <?php foreach ($rows as $i => $p): ?>
-      <tr>
-        <td><?php echo $i + 1; ?></td>
-        <td><b><?php echo h($p['name']); ?></b> <span class="grey"><?php echo h($p['tag']); ?></span></td>
+      <tr<?php echo $markLeft && $p['left'] ? ' class="left"' : ''; ?>>
+        <td><?php echo $p['wars'] > 0 ? $i + 1 : '&ndash;'; ?></td>
+        <td><b><?php echo h($p['name']); ?></b> <span class="grey"><?php echo h($p['tag']); ?></span>
+<?php if ($markLeft && $p['left']): ?>
+          <span class="left-tag">not in clan</span>
+<?php endif; ?>
+<?php if ($p['wars'] === 0 && $p['in_war']): ?>
+          <span class="war-tag">in current war</span>
+<?php endif; ?>
+        </td>
         <td><?php echo h($p['wars']); ?></td>
         <td><?php echo h($p['attacks']); ?>/<?php echo h($p['possible']); ?></td>
         <td><span class="star">&#9733;</span> <?php echo h($p['stars']); ?></td>
