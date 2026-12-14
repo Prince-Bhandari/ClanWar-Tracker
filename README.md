@@ -43,6 +43,14 @@ Needs PHP with the curl and SQLite extensions. The paths below assume the site i
 
 Each clan's war log must be public.
 
+## Web server protection
+
+    sudo cp deploy/apache-warstats.conf /etc/apache2/conf-available/warstats.conf
+    sudo a2enconf warstats
+    sudo apache2ctl configtest && sudo systemctl reload apache2
+
+This turns off folder listings and blocks web access to the internal PHP files.
+
 ## Known limits
 
 - Clan War League totals have not yet been checked against a live league.

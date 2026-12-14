@@ -10,13 +10,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = param($_POST, 'action');
     if ($action === 'login') {
         $hash = meta_get($db, 'admin_hash');
-        if (too_many($db, 'admin', 5, 900)) {
+        $attempt = take_attempt($db, 'admin', 5, 900);
+        if ($attempt === null) {
             $error = 'Too many wrong attempts. Try again in 15 minutes.';
         } elseif ($hash && password_verify(param($_POST, 'password'), $hash)) {
-            session_regenerate_id(true);
+            return_attempt($db, $attempt);
+            start_signed_in_session();
             $_SESSION['admin'] = hash('sha256', $hash);
         } else {
-            record_attempt($db, 'admin');
             $error = 'Wrong password.';
         }
     } elseif ($action === 'logout') {
@@ -79,7 +80,7 @@ if (!is_admin($db)): ?>
   <tr>
     <td><?php echo h($c['name'] ?: '(name shown after approval)'); ?><br><?php echo h($tag); ?></td>
     <td><?php echo h($c['status']); ?>
-      <?php if ($c['war_error'] || $c['clan_error']) { echo '<br><small>' . h($c['war_error'] ?: $c['clan_error']) . '</small>'; } ?></td>
+      <?php foreach (array_unique(array_filter(array($c['clan_error'], $c['war_error'], $c['cwl_error']))) as $e) { echo '<br><small>' . h($e) . '</small>'; } ?></td>
     <td>
 <?php
     if ($c['status'] === 'approved') {

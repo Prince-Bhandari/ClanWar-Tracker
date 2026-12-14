@@ -39,8 +39,6 @@ if (!isset($sorts[$sort])) {
 }
 
 try {
-    refresh_clan($db, $clanTag);
-    $clan = clan_get($db, $clanTag);
 
     $st = $db->prepare('SELECT DISTINCT month FROM wars WHERE clan_tag = ? AND finalized = 1 ORDER BY month DESC');
     $st->execute(array($clanTag));
@@ -186,6 +184,7 @@ function month_label(string $m): string {
 </head>
 <body>
   <?php echo nav($clan, '../', 'board'); ?>
+  <?php echo stale_notice($clan); ?>
   <h1>War stats leaderboard</h1>
 <?php if ($fatal !== null): ?>
   <div class="error"><?php echo h($fatal); ?></div>
@@ -198,10 +197,10 @@ function month_label(string $m): string {
     (<?php echo h($clan['timezone']); ?>).
   </div>
 <?php if ($clan['war_error']): ?>
-  <div class="error">The last war check failed: <?php echo h($clan['war_error']); ?></div>
+  <div class="error"><?php echo h(public_error($clan['war_error'])); ?></div>
 <?php endif; ?>
 <?php if ($clan['cwl_error']): ?>
-  <div class="error">The last Clan War League check failed: <?php echo h($clan['cwl_error']); ?></div>
+  <div class="error"><?php echo h(public_error($clan['cwl_error'])); ?></div>
 <?php endif; ?>
 
   <form method="get">
@@ -232,7 +231,7 @@ function month_label(string $m): string {
   </form>
 
 <?php if ($membersError): ?>
-  <div class="error">Could not refresh the member list: <?php echo h($membersError); ?><?php
+  <div class="error">Could not refresh the member list. <?php echo h(public_error($membersError)); ?><?php
     echo $membersAt ? h(' (using the list from ' . (new DateTimeImmutable('@' . $membersAt))->setTimezone($tz)->format('d M Y, H:i') . ')') : ''; ?></div>
 <?php endif; ?>
 <?php if (!$members && ($markLeft || $hideLeft)): ?>

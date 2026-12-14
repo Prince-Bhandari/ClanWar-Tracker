@@ -21,6 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (too_many($db, 'request', 3, 3600) || $pending >= MAX_PENDING) {
         $error = 'Too many requests are waiting. Try again later.';
     } elseif (clan_get($db, $tag)) {
+        record_attempt($db, 'request');   // also limits probing for which clans exist
         $error = 'That clan has already been added or requested. Ask the site owner for help.';
     } else {
         record_attempt($db, 'request');

@@ -7,7 +7,14 @@ if (PHP_SAPI !== 'cli') {
 require __DIR__ . '/lib.php';
 
 try {
-    $results = collect_all(db());
+    $db = db();
+    // Skip this run if the previous one is still working.
+    $lock = fopen(data_dir() . '/collect.lock', 'c');
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+        echo date('Y-m-d H:i:s') . " previous run still active, skipped\n";
+        exit(0);
+    }
+    $results = collect_all($db);
     if (!$results) {
         echo date('Y-m-d H:i:s') . " no approved clans (run setup.php)\n";
     }
