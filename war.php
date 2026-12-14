@@ -2,8 +2,6 @@
 require __DIR__ . '/warstats/web.php';
 $db = db();
 $clanRow = require_clan($db, '');
-refresh_clan($db, $clanRow['tag']);
-$clanRow = clan_get($db, $clanRow['tag']);
 $displayTz = $clanRow['timezone'];
 
 function fmt_time($s, $tz) {
@@ -26,7 +24,7 @@ function stars($n, $max = 3) {
 $war = json_decode($clanRow['war_json'] ?? '', true);
 $error = null;
 if ($clanRow['war_error']) {
-    $error = $clanRow['war_error'];
+    $error = public_error($clanRow['war_error']);
     $war = null;
 } elseif (!is_array($war)) {
     $error = 'War data has not been fetched yet. Reload in a few minutes.';
@@ -110,6 +108,7 @@ function render_side($side, $attacksPerMember) {
 </head>
 <body>
 <?php echo nav($clanRow, '', 'war'); ?>
+<?php echo stale_notice($clanRow); ?>
 <?php if ($error !== null): ?>
   <div class="error"><?php echo h($error); ?></div>
 <?php elseif (($war["state"] ?? "") === "notInWar"): ?>

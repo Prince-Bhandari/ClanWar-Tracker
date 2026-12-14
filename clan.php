@@ -2,14 +2,12 @@
 require __DIR__ . '/warstats/web.php';
 $db = db();
 $clan = require_clan($db, '');
-refresh_clan($db, $clan['tag']);
-$clan = clan_get($db, $clan['tag']);
 
 $data = json_decode($clan['clan_json'] ?? '', true);
 $error = null;
 $members = [];
 if (!is_array($data)) {
-    $error = $clan['clan_error'] ?: 'Clan data has not been fetched yet. Reload in a few minutes.';
+    $error = $clan['clan_error'] ? public_error($clan['clan_error']) : 'Clan data has not been fetched yet. Reload in a few minutes.';
 } else {
     $members = $data['memberList'] ?? [];
 }
@@ -183,6 +181,7 @@ if (!is_array($data)) {
 
 <body>
 <?php echo nav($clan, '', 'clan'); ?>
+<?php echo stale_notice($clan); ?>
 <?php if ($error !== null): ?>
 
     <div class="error">

@@ -1,15 +1,15 @@
 <?php
 // Shared by the web pages: sessions, form protection, passwords and navigation.
-require __DIR__ . '/lib.php';
-
-ini_set('display_errors', '0');   // details go to the server log, not to visitors
+ini_set('display_errors', '0');   // set first: details go to the server log, not to visitors
 ini_set('log_errors', '1');
+require __DIR__ . '/lib.php';
 set_exception_handler(function (Throwable $e) {
     error_log('war tracker: ' . $e);
     http_response_code(500);
     exit('Something went wrong. The site owner can find the details in the server log.');
 });
 
+ini_set('session.use_strict_mode', '1');
 session_set_cookie_params(array(
     'httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS']),
 ));
@@ -17,6 +17,9 @@ session_start();
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
+header("Content-Security-Policy: default-src 'self'; img-src 'self' https:; style-src 'self' 'unsafe-inline'; "
+     . "script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+header('Cache-Control: private, no-store');
 
 // A request parameter as a string (arrays such as ?clan[]=x are ignored).
 function param(array $source, string $key): string {
@@ -37,6 +40,28 @@ function require_csrf(): void {
     }
 }
 
+// Call after a successful sign-in: new session ID and new form token.
+function start_signed_in_session(): void {
+    session_regenerate_id(true);
+    unset($_SESSION['csrf']);
+}
+
+// Visitors get a plain message. The full API error is shown only on the site owner page.
+function public_error(string $error): string {
+    if (strpos($error, 'war log must be public') !== false) {
+        return 'The war log is private. A leader needs to make it public in the game.';
+    }
+    return 'Game data could not be updated. The site owner can see the reason.';
+}
+
+// Pages only read stored data, so say so if cron has stopped updating it.
+function stale_notice(array $clan): string {
+    if (time() - (int)$clan['checked_at'] < 900) {
+        return '';
+    }
+    return '<p style="background:#fff3cd;border:1px solid #d4a017;padding:10px">Updates are delayed, so this data may be out of date.</p>';
+}
+
 // Allows $max attempts of one kind from one address in $seconds.
 function too_many(PDO $db, string $kind, int $max, int $seconds): bool {
     $st = $db->prepare('SELECT COUNT(*) FROM attempts WHERE ip = ? AND kind = ? AND ts > ?');
@@ -44,10 +69,25 @@ function too_many(PDO $db, string $kind, int $max, int $seconds): bool {
     return (int)$st->fetchColumn() >= $max;
 }
 
-function record_attempt(PDO $db, string $kind): void {
+function record_attempt(PDO $db, string $kind): int {
     $db->prepare('DELETE FROM attempts WHERE ts < ?')->execute(array(time() - 86400));
     $db->prepare('INSERT INTO attempts (ip, kind, ts) VALUES (?, ?, ?)')
        ->execute(array($_SERVER['REMOTE_ADDR'] ?? '', $kind, time()));
+    return (int)$db->lastInsertId();
+}
+
+// Counts a password try before it is checked, so that many requests sent at once cannot
+// all slip under the limit. Returns null when the limit is reached.
+function take_attempt(PDO $db, string $kind, int $max, int $seconds): ?int {
+    $db->exec('BEGIN IMMEDIATE');
+    $id = too_many($db, $kind, $max, $seconds) ? null : record_attempt($db, $kind);
+    $db->exec('COMMIT');
+    return $id;
+}
+
+// A correct password does not use up a try.
+function return_attempt(PDO $db, int $id): void {
+    $db->prepare('DELETE FROM attempts WHERE rowid = ?')->execute(array($id));
 }
 
 function is_admin(PDO $db): bool {
@@ -68,7 +108,8 @@ function require_clan(PDO $db, string $root): array {
         header('Location: ' . $root . 'index.php' . ($tag ? '?clan=' . rawurlencode($tag) : ''));
         exit;
     }
-    session_write_close();   // do not hold the session while calling the API
+    csrf_field();            // create the sign-out token while the session is still open
+    session_write_close();   // let this visitor's other tabs load
     return $clan;
 }
 
@@ -84,7 +125,9 @@ function nav(array $clan, string $root, string $current): string {
         $style = $key === $current ? 'font-weight:bold' : '';
         $out .= '<a style="margin-right:15px;' . $style . '" href="' . h($root . $path . $q) . '">' . $label . '</a>';
     }
-    return $out . '<a href="' . h($root . 'index.php') . '">Switch clan</a></nav>';
+    return $out . '<a style="margin-right:15px" href="' . h($root . 'index.php') . '">Switch clan</a>'
+         . '<form method="post" action="' . h($root . 'index.php') . '" style="display:inline">' . csrf_field()
+         . '<button name="action" value="logout">Sign out</button></form></nav>';
 }
 
 const POLICY_NOTICE = '<p style="color:#777;font-size:0.8em;margin-top:30px">This material is unofficial and is not endorsed by Supercell. For more information see <a href="https://supercell.com/en/fan-content-policy/">Supercell\'s Fan Content Policy</a>.</p>';

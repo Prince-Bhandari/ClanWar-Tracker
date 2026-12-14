@@ -4,7 +4,7 @@ require getenv('WARSTATS_CONFIG') ?: '/var/www/coc-config.php';   // defines API
 
 const DEFAULT_TZ = 'Asia/Kolkata';
 const DEFAULT_DATA_DIR = '/var/www/warstats-data';   // outside the web folder
-const POLL_THROTTLE = 120;   // seconds between API checks of one clan when triggered from a web page
+const POLL_THROTTLE = 120;   // seconds before an unforced check of the same clan runs again
 
 function h($v) {
     return htmlspecialchars((string)($v ?? ''), ENT_QUOTES, 'UTF-8');
@@ -341,6 +341,7 @@ function sync_cwl(PDO $db, string $tag, string $timezone): array {
 }
 
 // Fetch one clan and its current war and store both. Pages only ever show this stored copy.
+// Called by cron, setup and clan approval, never by ordinary page visits.
 // A failed request keeps the previous data and records the error.
 function refresh_clan(PDO $db, string $tag, bool $force = false): array {
     $row = clan_get($db, $tag);

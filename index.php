@@ -6,18 +6,25 @@ $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
+    if (param($_POST, 'action') === 'logout') {
+        $_SESSION = array();
+        session_regenerate_id(true);
+        header('Location: index.php');
+        exit;
+    }
     $tag = normalize_tag(param($_POST, 'clan'));
     $clan = $tag ? clan_get($db, $tag) : null;
-    if (too_many($db, 'login', 10, 900)) {
+    $attempt = take_attempt($db, 'login', 10, 900);
+    if ($attempt === null) {
         $error = 'Too many wrong attempts. Try again in 15 minutes.';
     } elseif ($clan && $clan['status'] === 'approved'
               && password_verify(param($_POST, 'password'), $clan['password_hash'])) {
-        session_regenerate_id(true);
+        return_attempt($db, $attempt);
+        start_signed_in_session();
         $_SESSION['clans'][$tag] = hash('sha256', $clan['password_hash']);
         header('Location: warstats/index.php?clan=' . rawurlencode($tag));
         exit;
     } else {
-        record_attempt($db, 'login');
         $error = 'Wrong clan tag or password, or the clan has not been approved yet.';
     }
 }
