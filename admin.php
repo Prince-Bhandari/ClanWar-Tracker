@@ -17,6 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             return_attempt($db, $attempt);
             start_signed_in_session();
             $_SESSION['admin'] = hash('sha256', $hash);
+            $_SESSION['admin_at'] = time();
         } else {
             $error = 'Wrong password.';
         }
@@ -73,6 +74,8 @@ if (!is_admin($db)): ?>
 </form>
 <p><a class="tap" href="index.php">Back</a></p>
 <?php else:
+    // Only this page extends the owner sign-in, so a self-refreshing war page cannot keep it open.
+    $_SESSION['admin_at'] = time();
     $clans = $db->query("SELECT * FROM clans ORDER BY status = 'pending' DESC, tag")->fetchAll(); ?>
 <table class="stack">
   <tr><th>Clan</th><th>Status</th><th>Actions</th></tr>

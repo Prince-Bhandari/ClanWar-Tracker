@@ -15,6 +15,7 @@ Every change follows a professional, reliable and scalable system design approac
 - Treat all input as hostile, including replies from the game API. Escape output with `h()` and use prepared statements.
 - Every form carries a CSRF token. Limited actions use `take_attempt()`, which holds when requests arrive together.
 - Secrets and the database stay outside the web folder and out of Git.
+- Clan members stay signed in for 30 days from their last visit. This is longer than [OWASP advises](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), accepted for convenience: clan pages only show game statistics, and changing the clan password signs everyone out. The site owner is signed out after 30 minutes.
 - Visitors see plain messages. Details go to the server log.
 
 ## Reliability

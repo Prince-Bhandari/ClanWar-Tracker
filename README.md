@@ -45,6 +45,8 @@ Needs PHP with the curl and SQLite extensions. The paths below assume the site i
 
 Each clan's war log must be public.
 
+Clan members stay signed in for 30 days from their last visit, and the site owner for 30 minutes. Sign-ins are stored in the data folder.
+
 ## Web server protection
 
     sudo cp deploy/apache-warstats.conf /etc/apache2/conf-available/warstats.conf
@@ -63,7 +65,7 @@ GitHub runs the same checks on every pull request. Do not copy `tests/` or `docs
 
 ## Known limits
 
-- Clan War League totals have not yet been checked against a live league.
+- Clan War League totals were checked in November 2026 on an earlier version. Check them again against a live league.
 - Use HTTPS before putting the site on the internet, or passwords travel unprotected.
 
 ## Notice
