@@ -27,7 +27,7 @@ function ask(string $question, bool $hidden = false): string {
 function ask_password(string $label): string {
     while (true) {
         $p = ask("$label (8 characters or more): ", true);
-        if (strlen($p) >= 8 && strlen($p) <= 72) {
+        if (valid_password($p)) {
             return $p;
         }
         echo "Use 8 to 72 characters.\n";

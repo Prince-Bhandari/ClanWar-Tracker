@@ -17,6 +17,8 @@ PHP pages for a clan overview, the current war and a monthly war leaderboard. Se
 | `warstats/web.php` | Sessions, passwords and navigation |
 | `warstats/setup.php` | One-time command-line setup |
 | `config/coc-config.example.php` | Template for the API token |
+| `tests/` | Automatic checks |
+| `docs/STANDARDS.md` | Standards every change follows |
 
 ## Setup (Ubuntu, Apache)
 
@@ -50,6 +52,14 @@ Each clan's war log must be public.
     sudo apache2ctl configtest && sudo systemctl reload apache2
 
 This turns off folder listings and blocks web access to the internal PHP files.
+
+## Checks
+
+Needs PHP with the curl and SQLite extensions, but no token and no web server:
+
+    php tests/run.php
+
+GitHub runs the same checks on every pull request. Do not copy `tests/` or `docs/` to the web folder.
 
 ## Known limits
 

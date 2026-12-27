@@ -36,9 +36,9 @@ if ($error) {
 ?>
 <form method="post">
   <?php echo csrf_field(); ?>
-  <label>Clan tag<br><input name="clan" required placeholder="#ABC123" value="<?php echo h(param($_POST, 'clan') ?: param($_GET, 'clan')); ?>"></label>
-  <label>Clan password<br><input type="password" name="password" required></label>
+  <label>Clan tag<br><input name="clan" required placeholder="#ABC123" autocomplete="username" autocapitalize="characters" spellcheck="false" value="<?php echo h(param($_POST, 'clan') ?: param($_GET, 'clan')); ?>"></label>
+  <label>Clan password<br><input type="password" name="password" autocomplete="current-password" required></label>
   <button>Open</button>
 </form>
-<p><a href="request.php">Add your clan</a> &middot; <a href="admin.php">Site owner</a></p>
+<p><a class="tap" href="request.php">Add your clan</a> &middot; <a class="tap" href="admin.php">Site owner</a></p>
 <?php page_end();

@@ -48,7 +48,7 @@ try {
     $membersError = $clan['clan_error'];
 
     $month = param($_GET, 'month');
-    if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
+    if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])\z/', $month)) {
         // The current month is worth showing even before its first war ends, as it lists every member.
         $month = in_array($thisMonth, $months, true) || !$months || $members ? $thisMonth : $months[0];
     }
@@ -146,7 +146,7 @@ function month_label(string $m): string {
     return $d ? $d->format('F Y') : $m;
 }
 ?><!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -180,6 +180,25 @@ function month_label(string $m): string {
     .war-tag { color: #1a7f1a; }
     .empty { background: #eee; border-radius: 10px; padding: 20px; text-align: center; }
     .scroll { overflow-x: auto; }
+    .filters { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+    .filters > label { display: flex; flex-direction: column; gap: 3px; font-size: 14px; color: #555; }
+    .toggles label { min-height: 44px; line-height: 44px; }
+    @media (max-width: 600px) {
+      .filters > label { flex: 1 1 140px; }
+      .toggles label { display: block; }
+      .board th, .board td { padding: 8px 5px; font-size: 14px; }
+      .board thead th { white-space: normal; vertical-align: bottom; }
+      /* Rank and player stay in view while the other columns scroll */
+      .board th:nth-child(-n+2), .board td:nth-child(-n+2) { position: sticky; left: 0; }
+      .board th:nth-child(1), .board td:nth-child(1) { width: 28px; min-width: 28px; }
+      .board th:nth-child(2), .board td:nth-child(2) { left: 28px; }
+      .board td:nth-child(2) { white-space: normal; min-width: 108px; max-width: 128px; }
+      .board td:nth-child(2) .grey { display: block; font-size: 12px; }
+      .board tbody td:nth-child(-n+2) { background: #fff; }
+      .board tbody tr:nth-child(even) td:nth-child(-n+2) { background: #f2f2f2; }
+      .board tbody tr.left td:nth-child(-n+2) { background: #fdd; }
+    }
+    <?php echo PHONE_CSS; ?>
   </style>
 </head>
 <body>
@@ -205,24 +224,26 @@ function month_label(string $m): string {
 
   <form method="get">
     <input type="hidden" name="clan" value="<?php echo h($clan['tag']); ?>">
-    Month:
+    <div class="filters">
+    <label>Month
     <select name="month" onchange="this.form.submit()">
 <?php foreach ($months as $m): ?>
       <option value="<?php echo h($m); ?>"<?php echo $m === $month ? ' selected' : ''; ?>><?php echo h(month_label($m)); ?></option>
 <?php endforeach; ?>
-    </select>
-    &nbsp; War type:
+    </select></label>
+    <label>War type
     <select name="type" onchange="this.form.submit()">
 <?php foreach ($types as $k => $label): ?>
       <option value="<?php echo h($k); ?>"<?php echo $k === $type ? ' selected' : ''; ?>><?php echo h($label); ?></option>
 <?php endforeach; ?>
-    </select>
-    &nbsp; Rank by:
+    </select></label>
+    <label>Rank by
     <select name="sort" onchange="this.form.submit()">
 <?php foreach ($sorts as $k => $label): ?>
       <option value="<?php echo h($k); ?>"<?php echo $k === $sort ? ' selected' : ''; ?>><?php echo h($label); ?></option>
 <?php endforeach; ?>
-    </select>
+    </select></label>
+    </div>
     <div class="toggles">
       <label><input type="checkbox" name="mark" value="1" onchange="this.form.submit()"<?php echo $markLeft ? ' checked' : ''; ?>> Mark players not in clan red</label>
       <label><input type="checkbox" name="hide" value="1" onchange="this.form.submit()"<?php echo $hideLeft ? ' checked' : ''; ?>> Hide players not in clan</label>
@@ -246,7 +267,7 @@ function month_label(string $m): string {
   <div class="status">Members with no finished war this month: <b><?php echo h($idle); ?></b> (listed at the bottom).</div>
 <?php endif; ?>
   <div class="scroll">
-  <table>
+  <table class="board">
     <thead>
       <tr>
         <th>#</th><th>Player</th>
