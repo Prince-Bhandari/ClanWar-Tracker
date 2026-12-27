@@ -9,7 +9,6 @@ if (PHP_SAPI !== 'cli') {
 $root = dirname(__DIR__);
 $tmp = sys_get_temp_dir() . '/warstats-test-' . bin2hex(random_bytes(4));
 mkdir("$tmp/data", 0700, true);
-mkdir("$tmp/sessions", 0700, true);
 
 function free_port(): int {
     $s = stream_socket_server('tcp://127.0.0.1:0');
@@ -23,7 +22,7 @@ function serve(array $args, array $env): string {
     global $servers, $tmp, $root;
     $port = free_port();
     $log = array('file', "$tmp/server-$port.log", 'a');
-    $cmd = array_merge(array(PHP_BINARY, '-d', "session.save_path=$tmp/sessions", '-S', "127.0.0.1:$port"), $args);
+    $cmd = array_merge(array(PHP_BINARY, '-S', "127.0.0.1:$port"), $args);
     $servers[] = proc_open($cmd, array(1 => $log, 2 => $log), $pipes, $root, $env + getenv());
     for ($i = 0; $i < 100; $i++) {
         if ($c = @fsockopen('127.0.0.1', $port)) {
@@ -41,7 +40,7 @@ register_shutdown_function(function () use ($tmp) {
         proc_terminate($p);
         proc_close($p);
     }
-    foreach (array_merge(glob("$tmp/*/*"), glob("$tmp/*")) as $f) {
+    foreach (array_merge(glob("$tmp/*/*/*"), glob("$tmp/*/*"), glob("$tmp/*")) as $f) {
         is_dir($f) ? @rmdir($f) : @unlink($f);
     }
     @rmdir($tmp);
@@ -106,8 +105,11 @@ class Browser {
             $this->cookie = end($m[1]);
         }
         preg_match('/^Location: (.+)$/mi', $head, $loc);
-        return array('status' => curl_getinfo($ch, CURLINFO_RESPONSE_CODE),
+        return array('status' => curl_getinfo($ch, CURLINFO_RESPONSE_CODE), 'head' => $head,
                      'location' => trim($loc[1] ?? ''), 'body' => substr($raw, $size));
+    }
+    public function sessionId(): string {
+        return substr($this->cookie, strlen('PHPSESSID='));
     }
     public function csrf(string $path): string {
         preg_match('/name="csrf" value="([^"]+)"/', $this->request($path)['body'], $m);
@@ -269,6 +271,62 @@ for ($i = 0; $i < 10; $i++) {
 $r = $guesser->signIn('#2PP', 'alpha-password');
 check('sign-in locks after 10 wrong tries', strpos($r['body'], 'Too many') !== false);
 $db->exec('DELETE FROM attempts');
+
+/* ---------- Staying signed in ---------- */
+
+// How many days ahead the last session cookie in a reply expires. 0 means it ends with the browser.
+function cookie_days(array $r): int {
+    preg_match_all('/^Set-Cookie: PHPSESSID=[^\r\n]*/mi', $r['head'], $m);
+    if (!$m[0] || !preg_match('/expires=([^;\r\n]+)/i', end($m[0]), $e)) {
+        return 0;
+    }
+    return (int)round((strtotime($e[1]) - time()) / 86400);
+}
+// Pretend that time has passed by moving a stored timestamp back.
+function age_session(Browser $b, string $key, int $seconds): void {
+    $file = getenv('WARSTATS_DATA_DIR') . '/sessions/sess_' . $b->sessionId();
+    $data = preg_replace('/(^|[;}])' . $key . '\|i:\d+;/', '${1}' . $key . '|i:' . (time() - $seconds) . ';',
+                         (string)@file_get_contents($file), -1, $count);
+    check("test can age '$key'", $count === 1);
+    @file_put_contents($file, $data);
+}
+$board = '/warstats/index.php?clan=%232PP';
+
+$db->exec('DELETE FROM attempts');
+$phone = new Browser($app);
+$phone->signIn('#2PP', 'alpha-password');
+$r = $phone->request($board);
+check('a member stays signed in for 30 days', $r['status'] === 200 && cookie_days($r) === 30, (string)cookie_days($r));
+check('the sign-in cookie is hidden from scripts', (bool)preg_match('/^Set-Cookie: PHPSESSID=.*HttpOnly/mi', $r['head']));
+check('sign-ins are kept in the data folder', is_file("$tmp/data/sessions/sess_" . $phone->sessionId()));
+age_session($phone, 'seen', 29 * 86400);
+check('29 days away is still signed in', $phone->request($board)['status'] === 200);
+age_session($phone, 'seen', 31 * 86400);
+check('31 days away means signing in again', $phone->request($board)['status'] === 302);
+
+$phone->signIn('#2PP', 'alpha-password');
+$kept = $phone->sessionId();
+$r = $phone->post('/index.php', array('action' => 'logout'));
+check('signing out replaces the session', $phone->sessionId() !== $kept && cookie_days($r) === 0
+      && !is_file("$tmp/data/sessions/sess_$kept") && $phone->request($board)['status'] === 302);
+
+$phone->signIn('#2PP', 'alpha-password');
+$phone->request($board);
+$original = clan_get($db, '#2PP')['password_hash'];
+clan_update($db, '#2PP', array('password_hash' => password_hash('changed-password', PASSWORD_DEFAULT)));
+check('changing the clan password signs out old devices', $phone->request($board)['status'] === 302);
+clan_update($db, '#2PP', array('password_hash' => $original));
+
+$owner = new Browser($app);
+$r = $owner->post('/admin.php', array('action' => 'login', 'password' => 'owner-password'));
+check('the owner can sign in', strpos($r['body'], 'Change password') !== false);
+check('the owner cookie is not kept after the browser closes', cookie_days($r) === 0);
+age_session($owner, 'admin_at', 1700);
+check('a clan page works for a signed-in owner', $owner->request($board)['status'] === 200);
+age_session($owner, 'admin_at', 1900);
+check('viewing clan pages does not extend the owner sign-in', $owner->request($board)['status'] === 302);
+check('the owner sign-in ends after 30 minutes',
+      strpos($owner->request('/admin.php')['body'], 'Change password') === false);
 
 /* ---------- When the game API fails ---------- */
 

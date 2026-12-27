@@ -8,11 +8,34 @@ set_exception_handler(function (Throwable $e) {
     stop_page(500, 'Something went wrong', 'The site owner can find the details in the server log.');
 });
 
+const CLAN_SESSION_SECONDS = 30 * 86400;   // clan members: 30 days from their last visit
+const ADMIN_SESSION_SECONDS = 1800;        // site owner: 30 minutes from the last use of the owner page
+
 ini_set('session.use_strict_mode', '1');
-session_set_cookie_params(array(
-    'httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS']),
-));
+$cookie = array('httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS']));
+session_set_cookie_params($cookie);
+// Our own session folder: Ubuntu's cleaner empties PHP's default folder after about half an hour.
+$sessionDir = data_dir() . '/sessions';
+if (!is_dir($sessionDir)) {
+    @mkdir($sessionDir, 0700);
+}
+if (is_dir($sessionDir)) {
+    ini_set('session.save_path', $sessionDir);
+    ini_set('session.gc_maxlifetime', (string)CLAN_SESSION_SECONDS);
+    ini_set('session.gc_probability', '1');   // Ubuntu turns PHP's own clean-up off
+    ini_set('session.gc_divisor', '100');
+}
 session_start();
+
+// The server enforces the 30 days itself. The cookie date only tells the browser to keep it.
+if (!empty($_SESSION['clans'])) {
+    if (time() - ($_SESSION['seen'] ?? time()) > CLAN_SESSION_SECONDS) {
+        unset($_SESSION['clans'], $_SESSION['seen']);
+    } else {
+        $_SESSION['seen'] = time();
+        setcookie(session_name(), session_id(), $cookie + array('expires' => time() + CLAN_SESSION_SECONDS, 'path' => '/'));
+    }
+}
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
@@ -107,7 +130,8 @@ function return_attempt(PDO $db, int $id): void {
 
 function is_admin(PDO $db): bool {
     $hash = meta_get($db, 'admin_hash');
-    return $hash && ($_SESSION['admin'] ?? '') === hash('sha256', $hash);
+    return $hash && ($_SESSION['admin'] ?? '') === hash('sha256', $hash)
+        && time() - ($_SESSION['admin_at'] ?? 0) < ADMIN_SESSION_SECONDS;
 }
 
 // Changing a password signs out everyone who used the old one.
