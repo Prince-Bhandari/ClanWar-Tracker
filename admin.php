@@ -68,13 +68,13 @@ function button(string $tag, string $action, string $label): string {
 if (!is_admin($db)): ?>
 <form method="post">
   <?php echo csrf_field(); ?>
-  <label>Password<br><input type="password" name="password" required></label>
+  <label>Password<br><input type="password" name="password" autocomplete="current-password" required></label>
   <button name="action" value="login">Sign in</button>
 </form>
-<p><a href="index.php">Back</a></p>
+<p><a class="tap" href="index.php">Back</a></p>
 <?php else:
     $clans = $db->query("SELECT * FROM clans ORDER BY status = 'pending' DESC, tag")->fetchAll(); ?>
-<table>
+<table class="stack">
   <tr><th>Clan</th><th>Status</th><th>Actions</th></tr>
 <?php foreach ($clans as $c): $tag = $c['tag']; ?>
   <tr>
@@ -84,7 +84,7 @@ if (!is_admin($db)): ?>
     <td>
 <?php
     if ($c['status'] === 'approved') {
-        echo '<a href="warstats/index.php?clan=' . rawurlencode($tag) . '">View</a> ' . button($tag, 'disable', 'Disable');
+        echo '<a class="tap" href="warstats/index.php?clan=' . rawurlencode($tag) . '">View</a> ' . button($tag, 'disable', 'Disable');
     } else {
         echo button($tag, 'approve', 'Approve');
         if ($c['status'] === 'pending') {
@@ -93,7 +93,7 @@ if (!is_admin($db)): ?>
     }
 ?>
       <form method="post"><?php echo csrf_field(); ?><input type="hidden" name="clan" value="<?php echo h($tag); ?>">
-        <input type="password" name="password" placeholder="New password" minlength="8" maxlength="72" required>
+        <input type="password" name="password" placeholder="New password" aria-label="New password" autocomplete="new-password" minlength="8" maxlength="72" required>
         <button name="action" value="password">Change password</button></form>
     </td>
   </tr>

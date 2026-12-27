@@ -16,6 +16,7 @@ if (!is_array($data)) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <title>
         <?php echo $error === null
@@ -176,6 +177,38 @@ if (!is_array($data)) {
             object-fit: contain;
             vertical-align: middle;
         }
+
+        /* Phones: the overview becomes one card and each member a two-line row */
+        @media (max-width: 600px) {
+            table.clantable, table.clantable tbody { display: block; }
+            table.clantable { background: #aaa; border-radius: 15px; padding: 8px 0; }
+            table.clantable tr { display: flex; justify-content: space-between; }
+            table.clantable tr:first-child { flex-direction: column; align-items: center; }
+            table.clantable tr td {
+                display: block; background: transparent !important;
+                white-space: normal !important; padding: 5px 12px !important; text-align: center !important;
+            }
+            table.clantable tr:nth-child(n+2) td { flex: 1; }
+            table.clantable tr:nth-child(n+2) td:first-child { text-align: left !important; }
+            table.clantable tr:nth-child(n+2) td:last-child { text-align: right !important; }
+
+            table.memberstable, table.memberstable tbody { display: block; border: 0; }
+            table.memberstable tr {
+                display: grid; grid-template-columns: 24px 50px minmax(0, 1fr) auto;
+                grid-template-areas: "rank league name trophies" "rank xp given got";
+                gap: 4px 8px; align-items: center; padding: 8px 2px; border-bottom: 1px solid #ddd;
+            }
+            table.memberstable td { display: block; border: 0; padding: 0; width: auto !important; }
+            table.memberstable td:nth-child(1) { grid-area: rank; }
+            table.memberstable td:nth-child(2) { grid-area: xp; justify-self: center; }
+            table.memberstable td:nth-child(3) { grid-area: league; overflow: hidden; }
+            table.memberstable td:nth-child(4) { grid-area: trophies; justify-self: end; }
+            table.memberstable td:nth-child(5) { grid-area: name; }
+            table.memberstable td:nth-child(6) { grid-area: given; }
+            table.memberstable td:nth-child(7) { grid-area: got; justify-self: end; }
+            table.memberstable td:nth-child(n+6) br { display: none; }
+        }
+        <?php echo PHONE_CSS; ?>
     </style>
 </head>
 

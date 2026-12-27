@@ -135,15 +135,29 @@ function nav(array $clan, string $root, string $current): string {
         'war'   => array('war.php', 'Current war'),
         'clan'  => array('clan.php', 'Clan'),
     );
-    $out = '<nav style="margin:0 0 15px;font-family:Arial,Helvetica,sans-serif">';
+    $out = '<nav>';
     foreach ($links as $key => list($path, $label)) {
-        $style = $key === $current ? 'font-weight:bold' : '';
-        $out .= '<a style="margin-right:15px;' . $style . '" href="' . h($root . $path . $q) . '">' . $label . '</a>';
+        $class = $key === $current ? ' class="current" aria-current="page"' : '';
+        $out .= '<a' . $class . ' href="' . h($root . $path . $q) . '">' . $label . '</a>';
     }
-    return $out . '<a style="margin-right:15px" href="' . h($root . 'index.php') . '">Switch clan</a>'
-         . '<form method="post" action="' . h($root . 'index.php') . '" style="display:inline">' . csrf_field()
+    return $out . '<a href="' . h($root . 'index.php') . '">Switch clan</a>'
+         . '<form method="post" action="' . h($root . 'index.php') . '">' . csrf_field()
          . '<button name="action" value="logout">Sign out</button></form></nav>';
 }
+
+// Phone rules shared by every page. Echo it last inside <style> so it wins over page rules.
+// Form text of 16px stops iPhones zooming in; 44px gives a comfortable tap target.
+const PHONE_CSS = '
+*,*::before,*::after{box-sizing:border-box}
+body{-webkit-text-size-adjust:100%;overflow-wrap:break-word}
+input,select,button{font-size:16px;min-height:44px;max-width:100%}
+input[type=checkbox]{min-height:0;width:20px;height:20px;margin:0 8px 0 0;vertical-align:middle}
+nav{display:flex;flex-wrap:wrap;align-items:center;column-gap:16px;margin:0 0 15px;font-family:Arial,Helvetica,sans-serif}
+nav a,a.tap{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
+nav a.current{font-weight:bold}
+.warn{background:#fff3cd;border:1px solid #d4a017;padding:10px}
+@media (max-width:600px){body{margin:12px}h1{font-size:1.5em}h2{font-size:1.2em}}
+';
 
 const POLICY_NOTICE = '<p style="color:#777;font-size:0.8em;margin-top:30px">This material is unofficial and is not endorsed by Supercell. For more information see <a href="https://supercell.com/en/fan-content-policy/">Supercell\'s Fan Content Policy</a>.</p>';
 
@@ -155,6 +169,11 @@ function page_start(string $title): void {
        . 'table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px;border-bottom:1px solid #ddd;vertical-align:top}'
        . 'td form{display:inline-block;margin:0 6px 6px 0}'
        . '.error{background:#fdd;border:1px solid #c00;color:#800;padding:10px}.ok{background:#dfd;border:1px solid #1a7f1a;padding:10px}'
+       . PHONE_CSS
+       . '@media (max-width:600px){label input:not([type=checkbox]),label select{display:block;width:100%}'
+       . '.stack,.stack tbody,.stack tr,.stack td{display:block}.stack tr:first-child{display:none}'
+       . '.stack td{border:0}.stack tr{border-bottom:1px solid #ddd;padding:8px 0}'
+       . '.stack td form{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}}'
        . '</style></head><body><h1>' . h($title) . '</h1>';
 }
 

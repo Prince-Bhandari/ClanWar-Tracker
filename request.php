@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 page_start('Add your clan');
 if ($done) {
-    echo '<p class="ok">Request sent. You can sign in once the site owner approves it.</p><p><a href="index.php">Back</a></p>';
+    echo '<p class="ok">Request sent. You can sign in once the site owner approves it.</p><p><a class="tap" href="index.php">Back</a></p>';
     page_end();
     exit;
 }
@@ -48,8 +48,8 @@ $selected = param($_POST, 'timezone') ?: DEFAULT_TZ;
 <p>Your clan's war log must be set to public in the game. War history starts from the day the clan is approved.</p>
 <form method="post">
   <?php echo csrf_field(); ?>
-  <label>Clan tag<br><input name="clan" required placeholder="#ABC123" value="<?php echo h(param($_POST, 'clan')); ?>"></label>
-  <label>Password for your clanmates (8 characters or more)<br><input type="password" name="password" minlength="8" maxlength="72" required></label>
+  <label>Clan tag<br><input name="clan" required placeholder="#ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" value="<?php echo h(param($_POST, 'clan')); ?>"></label>
+  <label>Password for your clanmates (8 characters or more)<br><input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
   <label>Time zone (decides which month a war counts in)<br>
     <select name="timezone">
 <?php foreach (DateTimeZone::listIdentifiers() as $z): ?>
@@ -58,5 +58,5 @@ $selected = param($_POST, 'timezone') ?: DEFAULT_TZ;
     </select></label>
   <button>Send request</button>
 </form>
-<p><a href="index.php">Back</a></p>
+<p><a class="tap" href="index.php">Back</a></p>
 <?php page_end();

@@ -82,7 +82,7 @@ function render_side($side, $attacksPerMember) {
     <?php
 }
 ?><!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -107,6 +107,15 @@ function render_side($side, $attacksPerMember) {
     table.members tr:nth-child(even) { background: #f2f2f2; }
     .star { color: #e6a800; letter-spacing: 1px; }
     .grey { color: grey; }
+    @media (max-width: 600px) {
+      .banner { padding: 12px 8px; gap: 6px; }
+      .banner .clan { min-width: 0; }
+      .banner .clan img { height: 48px; max-width: 100%; }
+      .banner .name { font-size: 1.15em; }
+      .cols > div { min-width: 100%; }
+      table.members th, table.members td { padding: 6px 4px; }
+    }
+    <?php echo PHONE_CSS; ?>
   </style>
 </head>
 <body>
