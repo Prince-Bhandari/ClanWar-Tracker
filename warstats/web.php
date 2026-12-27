@@ -5,8 +5,7 @@ ini_set('log_errors', '1');
 require __DIR__ . '/lib.php';
 set_exception_handler(function (Throwable $e) {
     error_log('war tracker: ' . $e);
-    http_response_code(500);
-    exit('Something went wrong. The site owner can find the details in the server log.');
+    stop_page(500, 'Something went wrong', 'The site owner can find the details in the server log.');
 });
 
 ini_set('session.use_strict_mode', '1');
@@ -35,9 +34,19 @@ function csrf_field(): string {
 
 function require_csrf(): void {
     if (empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], param($_POST, 'csrf'))) {
-        http_response_code(400);
-        exit('This form has expired. Go back, reload the page and try again.');
+        stop_page(400, 'This form has expired', 'Go back, reload the page and try again.');
     }
+}
+
+// An error page that still fits a phone and carries the policy notice.
+function stop_page(int $status, string $title, string $message): void {
+    if (!headers_sent()) {
+        http_response_code($status);
+    }
+    page_start($title);
+    echo '<p class="error">' . h($message) . '</p>';
+    page_end();
+    exit;
 }
 
 // Call after a successful sign-in: new session ID and new form token.
@@ -60,6 +69,12 @@ function stale_notice(array $clan): string {
         return '';
     }
     return '<p style="background:#fff3cd;border:1px solid #d4a017;padding:10px">Updates are delayed, so this data may be out of date.</p>';
+}
+
+// Shown above stored data when the latest check failed.
+function old_data_notice(string $error, $since, string $timezone): string {
+    $when = (new DateTimeImmutable('@' . (int)$since))->setTimezone(new DateTimeZone($timezone))->format('d M Y, H:i');
+    return '<p class="warn">' . h(public_error($error) . ' Showing the last data fetched, from ' . $when . '.') . '</p>';
 }
 
 // Allows $max attempts of one kind from one address in $seconds.

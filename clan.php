@@ -189,6 +189,7 @@ if (!is_array($data)) {
     </div>
 
 <?php else: ?>
+<?php if ($clan['clan_error']) { echo old_data_notice($clan['clan_error'], $clan['members_at'], $clan['timezone']); } ?>
 
     <!-- Clan overview -->
     <table class="clantable">

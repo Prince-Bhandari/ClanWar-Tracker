@@ -14,6 +14,7 @@ try {
         echo date('Y-m-d H:i:s') . " previous run still active, skipped\n";
         exit(0);
     }
+    $started = microtime(true);
     $results = collect_all($db);
     if (!$results) {
         echo date('Y-m-d H:i:s') . " no approved clans (run setup.php)\n";
@@ -23,6 +24,8 @@ try {
         echo date('Y-m-d H:i:s') . " $tag $status: $info\n";
         $failed = $failed || $status === 'error';
     }
+    // Watch this number: near 60 seconds it is time to check clans in parallel.
+    printf("%s run finished in %.1f s\n", date('Y-m-d H:i:s'), microtime(true) - $started);
     exit($failed ? 1 : 0);
 } catch (Throwable $e) {
     fwrite(STDERR, date('Y-m-d H:i:s') . ' fatal: ' . $e->getMessage() . "\n");

@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = "Rejected $tag.";
         } elseif ($action === 'password') {
             $password = param($_POST, 'password');
-            if (strlen($password) < 8 || strlen($password) > 72) {
+            if (!valid_password($password)) {
                 $error = 'A password needs 8 to 72 characters.';
             } else {
                 clan_update($db, $tag, array('password_hash' => password_hash($password, PASSWORD_DEFAULT)));

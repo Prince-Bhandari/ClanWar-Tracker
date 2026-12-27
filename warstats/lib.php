@@ -15,6 +15,11 @@ function data_dir(): string {
     return $env !== false && $env !== '' ? $env : DEFAULT_DATA_DIR;
 }
 
+// bcrypt reads at most 72 bytes and cannot take a null byte.
+function valid_password(string $p): bool {
+    return strlen($p) >= 8 && strlen($p) <= 72 && strpos($p, "\0") === false;
+}
+
 // "#abc 123" or "abc123" -> "#ABC123". Returns null if it cannot be a clan tag.
 function normalize_tag(string $tag): ?string {
     $t = ltrim(strtoupper(trim($tag)), '#');
@@ -29,6 +34,7 @@ function api_get(string $path): array {
         'Authorization: Bearer ' . API_TOKEN,
     ));
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
     curl_setopt($ch, CURLOPT_TIMEOUT, 20);
     $res = curl_exec($ch);
     if ($res === false) {
@@ -225,7 +231,7 @@ function ingest_war(PDO $db, string $clanTag, string $timezone, array $war, stri
               team_size = excluded.team_size, attacks_per_member = excluded.attacks_per_member,
               clan_stars = excluded.clan_stars, clan_destruction = excluded.clan_destruction,
               opp_stars = excluded.opp_stars, opp_destruction = excluded.opp_destruction,
-              result = excluded.result,
+              result = COALESCE(excluded.result, wars.result),
               finalized = MAX(wars.finalized, excluded.finalized),
               updated_at = excluded.updated_at');
         $st->execute(array(
@@ -240,7 +246,10 @@ function ingest_war(PDO $db, string $clanTag, string $timezone, array $war, stri
         $q->execute(array($clanTag, $prep));
         $warId = (int)$q->fetchColumn();
 
-        $db->prepare('DELETE FROM war_players WHERE war_id = ?')->execute(array($warId));
+        // A reply without members is incomplete: keep the player stats already stored.
+        if (!empty($clan['members'])) {
+            $db->prepare('DELETE FROM war_players WHERE war_id = ?')->execute(array($warId));
+        }
         $ins = $db->prepare('INSERT INTO war_players
             (war_id, player_tag, name, map_position, townhall, attacks_used, stars, destruction)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)');

@@ -48,7 +48,7 @@ try {
     $membersError = $clan['clan_error'];
 
     $month = param($_GET, 'month');
-    if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
+    if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])\z/', $month)) {
         // The current month is worth showing even before its first war ends, as it lists every member.
         $month = in_array($thisMonth, $months, true) || !$months || $members ? $thisMonth : $months[0];
     }

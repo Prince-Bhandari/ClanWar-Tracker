@@ -11,23 +11,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $tag = normalize_tag(param($_POST, 'clan'));
     $password = param($_POST, 'password');
     $timezone = param($_POST, 'timezone');
-    $pending = (int)$db->query("SELECT COUNT(*) FROM clans WHERE status = 'pending'")->fetchColumn();
     if (!$tag) {
         $error = 'That does not look like a clan tag. Copy it from the clan page in the game.';
-    } elseif (strlen($password) < 8 || strlen($password) > 72) {
+    } elseif (!valid_password($password)) {
         $error = 'Choose a password of 8 to 72 characters.';
     } elseif (!in_array($timezone, DateTimeZone::listIdentifiers(), true)) {
         $error = 'Choose a time zone from the list.';
-    } elseif (too_many($db, 'request', 3, 3600) || $pending >= MAX_PENDING) {
-        $error = 'Too many requests are waiting. Try again later.';
+    } elseif (take_attempt($db, 'request', 3, 3600) === null) {
+        // Counted before anything else happens, so requests sent together cannot all get through.
+        $error = 'Too many requests. Try again later.';
     } elseif (clan_get($db, $tag)) {
-        record_attempt($db, 'request');   // also limits probing for which clans exist
         $error = 'That clan has already been added or requested. Ask the site owner for help.';
     } else {
-        record_attempt($db, 'request');
-        $db->prepare('INSERT INTO clans (tag, timezone, password_hash, created_at) VALUES (?, ?, ?, ?)')
-           ->execute(array($tag, $timezone, password_hash($password, PASSWORD_DEFAULT), time()));
-        $done = true;
+        // One statement, so the cap on waiting requests also holds when several arrive at once.
+        $st = $db->prepare("INSERT OR IGNORE INTO clans (tag, timezone, password_hash, created_at)
+            SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM clans WHERE status = 'pending') < ?");
+        $st->execute(array($tag, $timezone, password_hash($password, PASSWORD_DEFAULT), time(), MAX_PENDING));
+        $done = $st->rowCount() === 1;
+        if (!$done) {
+            $error = 'Too many requests are waiting. Try again later.';
+        }
     }
 }
 

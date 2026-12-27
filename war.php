@@ -22,12 +22,15 @@ function stars($n, $max = 3) {
 }
 
 $war = json_decode($clanRow['war_json'] ?? '', true);
+// One failed check must not blank the page: keep showing the last war, with a notice.
 $error = null;
-if ($clanRow['war_error']) {
-    $error = public_error($clanRow['war_error']);
+$notice = '';
+if (!is_array($war)) {
     $war = null;
-} elseif (!is_array($war)) {
-    $error = 'War data has not been fetched yet. Reload in a few minutes.';
+    $error = $clanRow['war_error'] ? public_error($clanRow['war_error'])
+                                   : 'War data has not been fetched yet. Reload in a few minutes.';
+} elseif ($clanRow['war_error']) {
+    $notice = old_data_notice($clanRow['war_error'], $clanRow['war_at'], $displayTz);
 }
 
 $stateLabels = array(
@@ -108,7 +111,7 @@ function render_side($side, $attacksPerMember) {
 </head>
 <body>
 <?php echo nav($clanRow, '', 'war'); ?>
-<?php echo stale_notice($clanRow); ?>
+<?php echo stale_notice($clanRow), $notice; ?>
 <?php if ($error !== null): ?>
   <div class="error"><?php echo h($error); ?></div>
 <?php elseif (($war["state"] ?? "") === "notInWar"): ?>
