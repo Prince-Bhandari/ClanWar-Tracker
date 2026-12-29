@@ -50,7 +50,7 @@ page_start('Clan war tracker');
     <input id="password" type="password" name="password" autocomplete="current-password" required>
   </div>
   <button class="button primary wide">Open</button>
-  <p class="small muted center">This phone stays signed in for 30 days.</p>
+  <!-- <p class="small muted center">This device stays signed in for 30 days.</p> -->
 </form>
 <a class="textlink center" href="request.php">Add your clan</a>
 <div class="spacer"></div>

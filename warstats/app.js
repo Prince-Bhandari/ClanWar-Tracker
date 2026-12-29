@@ -3,24 +3,53 @@
 (function () {
     var root = document.documentElement;
 
-    // Light and dark. The choice is kept in a cookie so the server can draw the next page the same way.
+    // Light and dark. The cookie lets the server draw each page in the chosen theme. The copy in
+    // localStorage corrects a page that the cookie did not reach, or one that was drawn before a change.
     var toggle = document.querySelector('[data-theme-toggle]');
+    var meta = document.querySelector('meta[name="theme-color"]');
+    var show = function (theme) {
+        root.dataset.theme = theme;
+        if (meta) {
+            meta.content = theme === 'light' ? '#f4f6f9' : '#0f1420';
+        }
+        if (toggle) {
+            toggle.textContent = theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode';
+        }
+    };
+    var saveCookie = function (theme) {
+        // Remove copies saved for one folder only: the server would read those before the site-wide one.
+        var parts = location.pathname.split('/');
+        for (var i = 2; i < parts.length; i++) {
+            var folder = parts.slice(0, i).join('/');
+            document.cookie = 'theme=; Max-Age=0; Path=' + folder;
+            document.cookie = 'theme=; Max-Age=0; Path=' + folder + '/';
+        }
+        document.cookie = 'theme=' + theme + '; Max-Age=31536000; Path=/; SameSite=Lax'
+            + (location.protocol === 'https:' ? '; Secure' : '');
+    };
+    var sync = function () {
+        var theme = null;
+        try {
+            theme = localStorage.getItem('theme');
+        } catch (e) { /* storage is blocked: the cookie still works */ }
+        if ((theme === 'light' || theme === 'dark') && theme !== root.dataset.theme) {
+            saveCookie(theme);
+            show(theme);
+        }
+    };
+    show(root.dataset.theme);
+    sync();
+    window.addEventListener('pageshow', sync);   // a page brought back by the Back button
+    window.addEventListener('storage', sync);    // a change made in another browser tab
     if (toggle) {
-        var label = function () {
-            toggle.textContent = root.dataset.theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode';
-        };
         toggle.hidden = false;
-        label();
         toggle.addEventListener('click', function () {
             var next = root.dataset.theme === 'light' ? 'dark' : 'light';
-            root.dataset.theme = next;
-            document.cookie = 'theme=' + next + '; Max-Age=31536000; Path=/; SameSite=Lax'
-                + (location.protocol === 'https:' ? '; Secure' : '');
-            var meta = document.querySelector('meta[name="theme-color"]');
-            if (meta) {
-                meta.content = next === 'light' ? '#f4f6f9' : '#0f1420';
-            }
-            label();
+            try {
+                localStorage.setItem('theme', next);
+            } catch (e) { /* storage is blocked: the cookie still works */ }
+            saveCookie(next);
+            show(next);
         });
     }
 
