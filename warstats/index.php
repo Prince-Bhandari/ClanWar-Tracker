@@ -8,9 +8,8 @@ $wars = array();
 $members = array();
 $membersAt = null;
 $membersError = null;
-$idle = 0;
 
-$markLeft = !empty($_GET['mark']);
+$view = param($_GET, 'view') === 'wars' ? 'wars' : 'ranks';
 $hideLeft = !empty($_GET['hide']);
 
 $db = db();
@@ -103,9 +102,6 @@ try {
             continue;
         }
         $p['in_war'] = isset($inWarNow[$tag]);
-        if ($p['wars'] === 0) {
-            $idle++;
-        }
         $p['avgpct'] = $p['attacks'] > 0 ? $p['pct'] / $p['attacks'] : 0;
         $p['avgstars'] = $p['attacks'] > 0 ? $p['stars'] / $p['attacks'] : 0;
         $rows[] = $p;
@@ -137,205 +133,161 @@ try {
     $month = $thisMonth;
 }
 
-$stateLabels = array(
-    'notInWar' => 'not in a war', 'preparation' => 'in preparation day',
-    'inWar' => 'on battle day (tracked live, saved when it ends)', 'warEnded' => 'war just ended (saved)',
-);
-function month_label(string $m): string {
+// "2026-12" as "December 2026", or in another date format.
+function month_label(string $m, string $format = 'F Y'): string {
     $d = DateTimeImmutable::createFromFormat('Y-m-d', $m . '-01');
-    return $d ? $d->format('F Y') : $m;
+    return $d ? $d->format($format) : $m;
 }
-?><!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>War stats leaderboard</title>
-  <style>
-    body { font-family: Arial, Helvetica, sans-serif; margin: 15px; color: #222; }
-    h1 { margin: 0 0 5px; }
-    h2 { margin: 25px 0 8px; }
-    .error { background: #fdd; border: 1px solid #c00; color: #800; padding: 10px; margin: 10px 0; white-space: pre-wrap; }
-    .status { color: #555; margin: 5px 0 15px; font-size: 0.95em; }
-    form { margin: 10px 0; }
-    select { padding: 4px; }
-    .toggles { margin-top: 10px; }
-    .toggles label { display: inline-block; margin-right: 18px; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { padding: 7px 9px; text-align: right; border-bottom: 1px solid #ddd; white-space: nowrap; }
-    th:nth-child(1), td:nth-child(1), th:nth-child(2), td:nth-child(2) { text-align: left; }
-    thead th { background: #aaa; color: #fff; text-shadow: 1px 1px 0 #000; }
-    thead th a { color: #fff; text-decoration: none; }
-    thead th.active { background: #777; }
-    tbody tr:nth-child(even) { background: #f2f2f2; }
-    tbody tr:hover { background: #f5f5f5; }
-    .star { color: #e6a800; }
-    .grey { color: grey; }
-    .win { color: #1a7f1a; font-weight: bold; }
-    .loss { color: #b00; font-weight: bold; }
-    .tie { color: #666; font-weight: bold; }
-    tbody tr.left td { background: #fdd; }
-    tbody tr.left b, .left-tag { color: #b00; }
-    .left-tag, .war-tag { font-size: 0.85em; }
-    .war-tag { color: #1a7f1a; }
-    .empty { background: #eee; border-radius: 10px; padding: 20px; text-align: center; }
-    .scroll { overflow-x: auto; }
-    .filters { display: flex; flex-wrap: wrap; gap: 10px 16px; }
-    .filters > label { display: flex; flex-direction: column; gap: 3px; font-size: 14px; color: #555; }
-    .toggles label { min-height: 44px; line-height: 44px; }
-    @media (max-width: 600px) {
-      .filters > label { flex: 1 1 140px; }
-      .toggles label { display: block; }
-      .board th, .board td { padding: 8px 5px; font-size: 14px; }
-      .board thead th { white-space: normal; vertical-align: bottom; }
-      /* Rank and player stay in view while the other columns scroll */
-      .board th:nth-child(-n+2), .board td:nth-child(-n+2) { position: sticky; left: 0; }
-      .board th:nth-child(1), .board td:nth-child(1) { width: 28px; min-width: 28px; }
-      .board th:nth-child(2), .board td:nth-child(2) { left: 28px; }
-      .board td:nth-child(2) { white-space: normal; min-width: 108px; max-width: 128px; }
-      .board td:nth-child(2) .grey { display: block; font-size: 12px; }
-      .board tbody td:nth-child(-n+2) { background: #fff; }
-      .board tbody tr:nth-child(even) td:nth-child(-n+2) { background: #f2f2f2; }
-      .board tbody tr.left td:nth-child(-n+2) { background: #fdd; }
+
+// A link to this page with the current choices, changing only what is given.
+function board_url(array $current, array $change): string {
+    return '?' . http_build_query(array_filter($change + $current, function ($v) { return $v !== null; }));
+}
+$choices = array('clan' => $clan['tag'], 'month' => $month, 'type' => $type, 'sort' => $sort,
+                 'hide' => $hideLeft ? 1 : null, 'view' => $view === 'wars' ? 'wars' : null);
+
+// The large number on the right of a row follows "Rank by". Returns array(value, unit, shows a star).
+function shown_value(array $p, string $sort): array {
+    switch ($sort) {
+        case 'pct':      return array(number_format($p['pct'], 0) . '%', 'total', false);
+        case 'avgpct':   return array(number_format($p['avgpct'], 1) . '%', 'per attack', false);
+        case 'avgstars': return array(number_format($p['avgstars'], 2), 'per attack', true);
+        case 'wars':     return array((string)$p['wars'], $p['wars'] === 1 ? 'war' : 'wars', false);
+        case 'attacks':  return array((string)$p['attacks'], $p['attacks'] === 1 ? 'attack' : 'attacks', false);
+        default:         return array((string)$p['stars'], '', true);
     }
-    <?php echo PHONE_CSS; ?>
-  </style>
-</head>
-<body>
-  <?php echo nav($clan, '../', 'board'); ?>
-  <?php echo stale_notice($clan); ?>
-  <h1>War stats leaderboard</h1>
-<?php if ($fatal !== null): ?>
-  <div class="error"><?php echo h($fatal); ?></div>
-<?php else: ?>
-  <div class="status">
-    <?php echo h($clan['name'] ?: $clan['tag']); ?> is currently <?php
-      $state = json_decode($clan['war_json'] ?? '', true)['state'] ?? '';
-      echo h($stateLabels[$state] ?? ($state ?: 'unknown')); ?>.
-    Last war check: <?php echo $clan['war_at'] ? h((new DateTimeImmutable('@' . $clan['war_at']))->setTimezone($tz)->format('d M Y, H:i')) : 'never'; ?>
-    (<?php echo h($clan['timezone']); ?>).
-  </div>
-<?php if ($clan['war_error']): ?>
-  <div class="error"><?php echo h(public_error($clan['war_error'])); ?></div>
-<?php endif; ?>
-<?php if ($clan['cwl_error']): ?>
-  <div class="error"><?php echo h(public_error($clan['cwl_error'])); ?></div>
-<?php endif; ?>
+}
 
-  <form method="get">
-    <input type="hidden" name="clan" value="<?php echo h($clan['tag']); ?>">
-    <div class="filters">
-    <label>Month
-    <select name="month" onchange="this.form.submit()">
-<?php foreach ($months as $m): ?>
-      <option value="<?php echo h($m); ?>"<?php echo $m === $month ? ' selected' : ''; ?>><?php echo h(month_label($m)); ?></option>
-<?php endforeach; ?>
-    </select></label>
-    <label>War type
-    <select name="type" onchange="this.form.submit()">
-<?php foreach ($types as $k => $label): ?>
-      <option value="<?php echo h($k); ?>"<?php echo $k === $type ? ' selected' : ''; ?>><?php echo h($label); ?></option>
-<?php endforeach; ?>
-    </select></label>
-    <label>Rank by
-    <select name="sort" onchange="this.form.submit()">
-<?php foreach ($sorts as $k => $label): ?>
-      <option value="<?php echo h($k); ?>"<?php echo $k === $sort ? ' selected' : ''; ?>><?php echo h($label); ?></option>
-<?php endforeach; ?>
-    </select></label>
-    </div>
-    <div class="toggles">
-      <label><input type="checkbox" name="mark" value="1" onchange="this.form.submit()"<?php echo $markLeft ? ' checked' : ''; ?>> Mark players not in clan red</label>
-      <label><input type="checkbox" name="hide" value="1" onchange="this.form.submit()"<?php echo $hideLeft ? ' checked' : ''; ?>> Hide players not in clan</label>
-    </div>
-    <noscript><button type="submit">Go</button></noscript>
-  </form>
+$won = $lost = $tied = 0;
+foreach ($wars as $w) {
+    $won += $w['result'] === 'win' ? 1 : 0;
+    $lost += $w['result'] === 'loss' ? 1 : 0;
+    $tied += $w['result'] === 'tie' ? 1 : 0;
+}
 
-<?php if ($membersError): ?>
-  <div class="error">Could not refresh the member list. <?php echo h(public_error($membersError)); ?><?php
-    echo $membersAt ? h(' (using the list from ' . (new DateTimeImmutable('@' . $membersAt))->setTimezone($tz)->format('d M Y, H:i') . ')') : ''; ?></div>
-<?php endif; ?>
-<?php if (!$members && ($markLeft || $hideLeft)): ?>
-  <div class="error">The member list has not been fetched yet, so no player can be marked or hidden.</div>
-<?php endif; ?>
+page_start('War ranks', 0, true);
+echo clan_header($clan, $clan['tag'] . ' · ' . updated_label($clan['war_at']));
+echo stale_notice($clan);
 
-  <h2>Leaderboard &ndash; <?php echo h(month_label($month)); ?></h2>
-<?php if (!$rows): ?>
-  <div class="empty">No finished wars recorded for this month yet.</div>
-<?php else: ?>
-<?php if ($month === $thisMonth && $members): ?>
-  <div class="status">Members with no finished war this month: <b><?php echo h($idle); ?></b> (listed at the bottom).</div>
-<?php endif; ?>
-  <div class="scroll">
-  <table class="board">
-    <thead>
-      <tr>
-        <th>#</th><th>Player</th>
-<?php
-$cols = array('wars' => 'Wars', 'attacks' => 'Attacks used', 'stars' => 'Stars', 'pct' => 'Total %',
-              'avgpct' => 'Avg % / attack', 'avgstars' => 'Avg stars / attack');
-foreach ($cols as $k => $label):
-    $q = http_build_query(array('clan' => $clan['tag'], 'month' => $month, 'type' => $type, 'sort' => $k)
-                          + ($markLeft ? array('mark' => 1) : array())
-                          + ($hideLeft ? array('hide' => 1) : array()));
+if ($fatal !== null) {
+    echo '<p class="error" role="alert">' . h($fatal) . '</p>';
+    page_end(clan_tabs($clan, 'board'));
+    exit;
+}
+foreach (array_unique(array_filter(array($clan['war_error'], $clan['cwl_error']))) as $e) {
+    echo warn_box(public_error($e));
+}
+if ($membersError) {
+    echo warn_box('Could not refresh the member list. ' . public_error($membersError)
+        . ($membersAt ? ' Using the list from ' . (new DateTimeImmutable('@' . $membersAt))->setTimezone($tz)->format('d M Y, H:i') . '.' : ''));
+}
+if (!$members && $hideLeft) {
+    echo warn_box('The member list has not been fetched yet, so no player can be hidden.');
+}
 ?>
-        <th class="<?php echo $k === $sort ? 'active' : ''; ?>"><a href="?<?php echo h($q); ?>"><?php echo h($label); ?></a></th>
-<?php endforeach; ?>
-        <th>Missed attacks</th>
-      </tr>
-    </thead>
-    <tbody>
-<?php foreach ($rows as $i => $p): ?>
-      <tr<?php echo $markLeft && $p['left'] ? ' class="left"' : ''; ?>>
-        <td><?php echo $p['wars'] > 0 ? $i + 1 : '&ndash;'; ?></td>
-        <td><b><?php echo h($p['name']); ?></b> <span class="grey"><?php echo h($p['tag']); ?></span>
-<?php if ($markLeft && $p['left']): ?>
-          <span class="left-tag">not in clan</span>
+<form method="get" id="filters" class="pair filters">
+  <input type="hidden" name="clan" value="<?php echo h($clan['tag']); ?>">
+  <input type="hidden" name="type" value="<?php echo h($type); ?>">
+<?php if ($view === 'wars'): ?>
+  <input type="hidden" name="view" value="wars">
 <?php endif; ?>
-<?php if ($p['wars'] === 0 && $p['in_war']): ?>
-          <span class="war-tag">in current war</span>
-<?php endif; ?>
-        </td>
-        <td><?php echo h($p['wars']); ?></td>
-        <td><?php echo h($p['attacks']); ?>/<?php echo h($p['possible']); ?></td>
-        <td><span class="star">&#9733;</span> <?php echo h($p['stars']); ?></td>
-        <td><?php echo h(number_format($p['pct'], 0)); ?>%</td>
-        <td><?php echo h(number_format($p['avgpct'], 1)); ?>%</td>
-        <td><?php echo h(number_format($p['avgstars'], 2)); ?></td>
-        <td><?php echo h($p['possible'] - $p['attacks']); ?></td>
-      </tr>
+  <select name="month" aria-label="Month" data-autosubmit>
+<?php foreach ($months as $m): ?>
+    <option value="<?php echo h($m); ?>"<?php echo $m === $month ? ' selected' : ''; ?>><?php echo h(month_label($m, 'M Y')); ?></option>
 <?php endforeach; ?>
-    </tbody>
-  </table>
-  </div>
+  </select>
+  <select name="sort" aria-label="Rank by" data-autosubmit>
+<?php foreach ($sorts as $k => $label): ?>
+    <option value="<?php echo h($k); ?>"<?php echo $k === $sort ? ' selected' : ''; ?>><?php echo h($label); ?></option>
+<?php endforeach; ?>
+  </select>
+  <noscript><button class="button">Apply</button></noscript>
+</form>
+
+<nav class="segments" aria-label="War type">
+<?php foreach (array('all' => 'All wars', 'regular' => 'Regular', 'cwl' => 'CWL') as $k => $label): ?>
+  <a href="<?php echo h(board_url($choices, array('type' => $k))); ?>"<?php echo $k === $type ? ' aria-current="true"' : ''; ?>><?php echo h($label); ?></a>
+<?php endforeach; ?>
+</nav>
+
+<?php if ($view === 'wars'): ?>
+<a class="button textlink start" href="<?php echo h(board_url($choices, array('view' => null))); ?>">&#8249; Back to ranks</a>
+<h2>Wars counted</h2>
+<?php endif; ?>
+<?php if (!$wars): ?>
+<div class="card center">
+  <b><?php echo h($month === $thisMonth ? 'No finished wars yet this month' : 'No finished wars in ' . month_label($month)); ?></b>
+  <span class="muted">Stars and ranks appear after a war ends.</span>
+  <a class="textlink" href="<?php echo h('../war.php?clan=' . rawurlencode($clan['tag'])); ?>">See the current war</a>
+</div>
 <?php endif; ?>
 
-  <h2>Wars counted</h2>
-<?php if (!$wars): ?>
-  <div class="empty">Nothing yet.</div>
-<?php else: ?>
-  <div class="scroll">
-  <table>
-    <thead><tr><th>Ended</th><th>Type</th><th>Opponent</th><th>Size</th><th>Result</th><th>Our stars</th><th>Their stars</th><th>Our %</th><th>Their %</th></tr></thead>
-    <tbody>
-<?php foreach ($wars as $w): ?>
-      <tr>
-        <td><?php echo h((new DateTimeImmutable('@' . $w['end_ts']))->setTimezone($tz)->format('d M Y, H:i')); ?></td>
-        <td><?php echo $w['war_type'] === 'cwl' ? 'CWL' : 'Regular'; ?></td>
-        <td><?php echo h($w['opponent_name']); ?></td>
-        <td><?php echo h($w['team_size']); ?></td>
-        <td class="<?php echo h($w['result']); ?>"><?php echo h(strtoupper((string)$w['result'])); ?></td>
-        <td><?php echo h($w['clan_stars']); ?></td>
-        <td><?php echo h($w['opp_stars']); ?></td>
-        <td><?php echo h(number_format((float)$w['clan_destruction'], 2)); ?>%</td>
-        <td><?php echo h(number_format((float)$w['opp_destruction'], 2)); ?>%</td>
-      </tr>
+<?php if ($view === 'wars'): ?>
+<ul class="cards">
+<?php $results = array('win' => array('Won', 'good'), 'loss' => array('Lost', 'bad'), 'tie' => array('Tied', 'muted'));
+foreach ($wars as $w): list($word, $class) = $results[$w['result']] ?? array('-', 'muted'); ?>
+  <li class="card">
+    <div class="split"><b>vs <?php echo h($w['opponent_name']); ?></b><b class="<?php echo $class; ?>"><?php echo $word; ?></b></div>
+    <div class="split">
+      <span><span class="star" aria-hidden="true">&#9733;</span><span class="sr">Stars</span> <?php echo h($w['clan_stars']); ?> &#8211; <?php echo h($w['opp_stars']); ?></span>
+      <span><?php echo h(number_format((float)$w['clan_destruction'], 2)); ?>% &#8211; <?php echo h(number_format((float)$w['opp_destruction'], 2)); ?>%</span>
+    </div>
+    <div class="small muted"><?php echo h((new DateTimeImmutable('@' . $w['end_ts']))->setTimezone($tz)->format('j M, H:i')); ?>
+      &middot; <?php echo $w['war_type'] === 'cwl' ? 'CWL' : 'Regular'; ?>
+      &middot; <?php echo h($w['team_size']); ?> v <?php echo h($w['team_size']); ?></div>
+  </li>
 <?php endforeach; ?>
-    </tbody>
-  </table>
-  </div>
+</ul>
+<?php else: ?>
+<?php if ($wars): ?>
+<a class="rowlink" href="<?php echo h(board_url($choices, array('view' => 'wars'))); ?>">
+  <span><b><?php echo count($wars) === 1 ? '1 war' : count($wars) . ' wars'; ?></b> &middot; <?php echo (int)$won; ?> won, <?php echo (int)$lost; ?> lost, <?php echo (int)$tied; ?> tied</span>
+  <span class="more">View &#8250;</span>
+</a>
+<?php endif; ?>
+<?php if ($rows || $hideLeft): ?>
+<label class="check"><input type="checkbox" name="hide" value="1" form="filters" data-autosubmit<?php echo $hideLeft ? ' checked' : ''; ?>> Hide players who left</label>
+<?php endif; ?>
+<?php if ($rows): ?>
+<ol class="list">
+<?php foreach ($rows as $i => $p):
+    $played = $p['wars'] > 0;
+    $missed = $p['possible'] - $p['attacks'];
+    list($value, $unit, $star) = shown_value($p, $sort); ?>
+  <li><details class="player"<?php echo $i === 0 && $played ? ' open' : ''; ?>>
+    <summary>
+      <span class="pos<?php echo $i === 0 && $played ? ' top1' : ''; ?>"><?php echo $played ? $i + 1 : '&#8211;'; ?></span>
+      <span class="grow">
+        <span><span class="name"><?php echo h($p['name']); ?></span><?php if ($p['left']) { echo ' <span class="tag bad">Left clan</span>'; } ?></span>
+        <span class="note"><?php
+            if ($played) {
+                echo h($p['attacks']) . ' of ' . h($p['possible']) . ' attacks';
+                if ($missed > 0) {
+                    echo ' <b class="bad">&middot; ' . (int)$missed . ' missed</b>';
+                }
+            } else {
+                echo $p['in_war'] ? 'In the current war' : ($month === $thisMonth ? 'No war this month' : 'No finished war');
+            }
+        ?></span>
+      </span>
+      <span class="end">
+        <span class="value"><?php echo $played ? h($value) : '&#8211;'; ?><?php if ($played && $star) { echo ' <span class="star" aria-hidden="true">&#9733;</span><span class="sr">stars</span>'; } ?></span>
+<?php if ($played && $unit !== ''): ?>
+        <span class="unit"><?php echo h($unit); ?></span>
+<?php endif; ?>
+      </span>
+    </summary>
+    <dl class="stats">
+      <div><dt>Total</dt><dd><?php echo h(number_format($p['pct'], 0)); ?>%</dd></div>
+      <div><dt>Avg %</dt><dd><?php echo h(number_format($p['avgpct'], 1)); ?>%</dd></div>
+      <div><dt>Avg stars</dt><dd><?php echo h(number_format($p['avgstars'], 2)); ?></dd></div>
+      <div><dt>Wars</dt><dd><?php echo h($p['wars']); ?></dd></div>
+    </dl>
+    <p class="tagline">Player tag <?php echo h($p['tag']); ?></p>
+  </details></li>
+<?php endforeach; ?>
+</ol>
+<p class="small muted">Ranks count finished wars only. Times use <?php echo h($clan['timezone']); ?>.</p>
 <?php endif; ?>
 <?php endif; ?>
-<?php echo POLICY_NOTICE; ?>
-</body>
-</html>
+<?php page_end(clan_tabs($clan, 'board'));

@@ -9,6 +9,12 @@ Every change follows a professional, reliable and scalable system design approac
 - Form text is at least 16 px and tap targets at least 44 px. The [WCAG 2.2 AA minimum](https://www.w3.org/WAI/WCAG22/understanding/target-size-minimum.html) is 24 px.
 - Aim for [LCP 2.5 s, INP 200 ms and CLS 0.1 or better](https://web.dev/articles/defining-core-web-vitals-thresholds) for 75% of page views.
 
+## Interface
+
+- Styles go in `warstats/app.css` and scripts in `warstats/app.js`. No inline styles, `<style>`, inline
+  scripts or `on...=` attributes: the security header blocks them.
+- Check both themes. Every page must work without JavaScript.
+
 ## Security
 
 - Checklist: [OWASP ASVS 5.0](https://asvs.owasp.org/), Level 1.

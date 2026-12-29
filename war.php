@@ -1,180 +1,135 @@
 <?php
+// The current war: the score, then one team's players.
 require __DIR__ . '/warstats/web.php';
 $db = db();
 $clanRow = require_clan($db, '');
-$displayTz = $clanRow['timezone'];
+$timezone = $clanRow['timezone'];
 
-function fmt_time($s, $tz) {
-    if (!$s) {
-        return "-";
-    }
-    $d = DateTime::createFromFormat('Ymd\THis.v\Z', $s, new DateTimeZone('UTC'));
-    if (!$d) {
-        return h($s);
-    }
-    $d->setTimezone(new DateTimeZone($tz));
-    return $d->format('d M Y, H:i');
+$team = param($_GET, 'team') === 'them' ? 'them' : 'us';
+$only = param($_GET, 'left') === '1';   // only players who still have, or missed, an attack
+
+// "20261228T043000.000Z" as "28 Dec, 10:00" in the clan's time zone.
+function war_time($value, string $timezone): string {
+    $d = DateTimeImmutable::createFromFormat('Ymd\THis.v\Z', (string)$value, new DateTimeZone('UTC'));
+    return $d ? $d->setTimezone(new DateTimeZone($timezone))->format('j M, H:i') : 'time unknown';
 }
 
-function stars($n, $max = 3) {
-    $n = (int)$n;
-    return str_repeat("&#9733;", $n) . str_repeat("&#9734;", max(0, $max - $n));
+// One team's card in the score box.
+function side_html(array $side, int $possible): string {
+    return '<div class="side">' . badge_html($side)
+         . '<span class="name">' . h($side['name'] ?? '') . '</span>'
+         . '<span class="big">' . (int)($side['stars'] ?? 0) . ' <span class="star" aria-hidden="true">&#9733;</span><span class="sr">stars</span></span>'
+         . '<span>' . h(round((float)($side['destructionPercentage'] ?? 0), 2)) . '%</span>'
+         . '<span class="muted">' . (int)($side['attacks'] ?? 0) . ' of ' . $possible . ' attacks</span></div>';
 }
 
 $war = json_decode($clanRow['war_json'] ?? '', true);
+$war = is_array($war) ? $war : null;
+$state = $war['state'] ?? '';
+
+page_start('Current war', 60, true);
+echo clan_header($clanRow, 'Current war · ' . updated_label($clanRow['war_at']));
+echo stale_notice($clanRow);
+
 // One failed check must not blank the page: keep showing the last war, with a notice.
-$error = null;
-$notice = '';
-if (!is_array($war)) {
-    $war = null;
+if ($war === null) {
     $error = $clanRow['war_error'] ? public_error($clanRow['war_error'])
                                    : 'War data has not been fetched yet. Reload in a few minutes.';
-} elseif ($clanRow['war_error']) {
-    $notice = old_data_notice($clanRow['war_error'], $clanRow['war_at'], $displayTz);
+    echo '<p class="error" role="alert">' . h($error) . '</p>';
+    page_end(clan_tabs($clanRow, 'war'));
+    exit;
+}
+if ($clanRow['war_error']) {
+    echo old_data_notice($clanRow['war_error'], $clanRow['war_at'], $timezone);
+}
+if ($state === 'notInWar') {
+    echo '<div class="card center"><b>The clan is not in a war right now</b>'
+       . '<span class="muted">Past wars and ranks are on the Ranks tab.</span>'
+       . '<a class="textlink" href="' . h('warstats/index.php?clan=' . rawurlencode($clanRow['tag'])) . '">See ranks</a></div>';
+    page_end(clan_tabs($clanRow, 'war'));
+    exit;
 }
 
-$stateLabels = array(
-    "notInWar" => "Not in war",
-    "preparation" => "Preparation day",
-    "inWar" => "Battle day",
-    "warEnded" => "War ended"
-);
+$labels = array('preparation' => 'Preparation day', 'inWar' => 'Battle day', 'warEnded' => 'War ended');
+$label = (empty($war['isCwl']) ? '' : 'CWL · ') . ($labels[$state] ?? $state);
+if ($state === 'preparation') {
+    $when = 'battle starts ' . war_time($war['startTime'] ?? '', $timezone);
+} else {
+    $when = ($state === 'inWar' ? 'ends ' : 'ended ') . war_time($war['endTime'] ?? '', $timezone);
+}
+$perMember = (int)($war['attacksPerMember'] ?? 2);
+$teamSize = (int)($war['teamSize'] ?? 0);
+$sides = array('us' => $war['clan'] ?? array(), 'them' => $war['opponent'] ?? array());
 
-function render_side($side, $attacksPerMember) {
-    $members = $side["members"] ?? array();
-    usort($members, function ($a, $b) {
-        return ($a["mapPosition"] ?? 0) <=> ($b["mapPosition"] ?? 0);
-    });
-    ?>
-    <table class="members">
-      <tr><th>#</th><th>TH</th><th>Player</th><th>Attacks</th><th>Defense</th></tr>
-<?php foreach ($members as $m): ?>
-      <tr>
-        <td><?php echo h($m["mapPosition"] ?? ""); ?></td>
-        <td><?php echo h($m["townhallLevel"] ?? ""); ?></td>
-        <td><b><?php echo h($m["name"] ?? ""); ?></b></td>
-        <td>
-<?php
-        $atks = $m["attacks"] ?? array();
-        if (count($atks) === 0) {
-            echo "<span class='grey'>0/" . h($attacksPerMember) . "</span>";
-        }
-        foreach ($atks as $a) {
-            echo "<span class='star'>" . stars($a["stars"] ?? 0) . "</span> "
-               . h($a["destructionPercentage"] ?? 0) . "%<br/>";
-        }
+$members = $sides[$team]['members'] ?? array();
+usort($members, function ($a, $b) {
+    return ($a['mapPosition'] ?? 0) <=> ($b['mapPosition'] ?? 0);
+});
+// Attacks not used yet, or missed once the war is over. Nobody can attack on preparation day.
+$fighting = $state !== 'preparation';
+$unused = function (array $m) use ($perMember): int {
+    return max(0, $perMember - count($m['attacks'] ?? array()));
+};
+$waiting = count(array_filter($members, function ($m) use ($unused) { return $unused($m) > 0; }));
+if (!$fighting) {
+    $only = false;
+}
+if ($only) {
+    $members = array_filter($members, function ($m) use ($unused) { return $unused($m) > 0; });
+}
+$ended = $state === 'warEnded';
 ?>
-        </td>
-        <td>
-<?php
-        $best = $m["bestOpponentAttack"] ?? null;
-        if ($best) {
-            echo "<span class='star'>" . stars($best["stars"] ?? 0) . "</span> "
-               . h($best["destructionPercentage"] ?? 0) . "%";
-        } else {
-            echo "<span class='grey'>-</span>";
-        }
-?>
-        </td>
-      </tr>
+<section class="card score" aria-label="Score">
+  <div class="split"><span class="state"><?php echo h($label); ?></span><span class="muted"><?php echo $teamSize; ?> v <?php echo $teamSize; ?> · <?php echo h($when); ?></span></div>
+  <div class="pair"><?php echo side_html($sides['us'], $teamSize * $perMember), side_html($sides['them'], $teamSize * $perMember); ?></div>
+</section>
+
+<nav class="segments" aria-label="Team">
+<?php foreach (array('us' => 'Our team', 'them' => 'Enemy team') as $key => $name): ?>
+  <a href="<?php echo h('?' . http_build_query(array('clan' => $clanRow['tag'], 'team' => $key) + ($only ? array('left' => 1) : array()))); ?>"<?php echo $key === $team ? ' aria-current="true"' : ''; ?>><?php echo h($name); ?></a>
 <?php endforeach; ?>
-    </table>
-    <?php
-}
-?><!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="60">
-  <title>Current war</title>
-  <style>
-    body { font-family: Arial, Helvetica, sans-serif; margin: 15px; }
-    .error { background: #fdd; border: 1px solid #c00; color: #800; padding: 10px; white-space: pre-wrap; }
-    .notice { background: #eee; border-radius: 10px; padding: 20px; text-align: center; font-size: 1.2em; }
-    .banner { background: #aaa; border-radius: 15px; padding: 15px 20px; display: flex; align-items: center; justify-content: space-between; gap: 20px; color: #fff; text-shadow: 1px 1px 0 #000; }
-    .banner .clan { flex: 1; text-align: center; }
-    .banner .clan img { height: 80px; }
-    .banner .name { font-size: 1.6em; font-weight: bold; }
-    .banner .mid { flex: 1; text-align: center; font-weight: bold; }
-    .banner .big { font-size: 1.4em; }
-    .meta { margin: 10px 0; color: #444; }
-    .cols { display: flex; gap: 15px; align-items: flex-start; flex-wrap: wrap; }
-    .cols > div { flex: 1; min-width: 320px; }
-    h2 { margin: 10px 0 5px; }
-    table.members { border-collapse: collapse; width: 100%; }
-    table.members th, table.members td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #ddd; vertical-align: top; }
-    table.members tr:nth-child(even) { background: #f2f2f2; }
-    .star { color: #e6a800; letter-spacing: 1px; }
-    .grey { color: grey; }
-    @media (max-width: 600px) {
-      .banner { padding: 12px 8px; gap: 6px; }
-      .banner .clan { min-width: 0; }
-      .banner .clan img { height: 48px; max-width: 100%; }
-      .banner .name { font-size: 1.15em; }
-      .cols > div { min-width: 100%; }
-      table.members th, table.members td { padding: 6px 4px; }
-    }
-    <?php echo PHONE_CSS; ?>
-  </style>
-</head>
-<body>
-<?php echo nav($clanRow, '', 'war'); ?>
-<?php echo stale_notice($clanRow), $notice; ?>
-<?php if ($error !== null): ?>
-  <div class="error"><?php echo h($error); ?></div>
-<?php elseif (($war["state"] ?? "") === "notInWar"): ?>
-  <div class="notice">The clan is not currently in a war.</div>
-<?php else:
-    $clan = $war["clan"] ?? array();
-    $opp = $war["opponent"] ?? array();
-    $apm = $war["attacksPerMember"] ?? 2;
-    $teamSize = $war["teamSize"] ?? 0;
-    $state = $war["state"] ?? "";
-?>
-  <div class="banner">
-    <div class="clan">
-      <img src="<?php echo h($clan["badgeUrls"]["medium"] ?? ""); ?>" alt=""/>
-      <div class="name"><?php echo h($clan["name"] ?? ""); ?></div>
-      <div class="big">&#9733; <?php echo h($clan["stars"] ?? 0); ?></div>
-      <div><?php echo h(round((float)($clan["destructionPercentage"] ?? 0), 2)); ?>%</div>
-      <div><?php echo h($clan["attacks"] ?? 0); ?>/<?php echo h($teamSize * $apm); ?> attacks</div>
-    </div>
-    <div class="mid">
-      <div class="big"><?php echo empty($war["isCwl"]) ? "" : "CWL: "; echo h($stateLabels[$state] ?? $state); ?></div>
-      <div><?php echo h($teamSize); ?> vs <?php echo h($teamSize); ?></div>
-    </div>
-    <div class="clan">
-      <img src="<?php echo h($opp["badgeUrls"]["medium"] ?? ""); ?>" alt=""/>
-      <div class="name"><?php echo h($opp["name"] ?? ""); ?></div>
-      <div class="big">&#9733; <?php echo h($opp["stars"] ?? 0); ?></div>
-      <div><?php echo h(round((float)($opp["destructionPercentage"] ?? 0), 2)); ?>%</div>
-      <div><?php echo h($opp["attacks"] ?? 0); ?>/<?php echo h($teamSize * $apm); ?> attacks</div>
-    </div>
-  </div>
+</nav>
 
-  <div class="meta">
-<?php if ($state === "preparation"): ?>
-    Battle day starts: <b><?php echo fmt_time($war["startTime"] ?? null, $displayTz); ?></b>
-<?php elseif ($state === "inWar"): ?>
-    War ends: <b><?php echo fmt_time($war["endTime"] ?? null, $displayTz); ?></b>
-<?php else: ?>
-    War ended: <b><?php echo fmt_time($war["endTime"] ?? null, $displayTz); ?></b>
+<?php if ($fighting): ?>
+<form method="get">
+  <input type="hidden" name="clan" value="<?php echo h($clanRow['tag']); ?>">
+  <input type="hidden" name="team" value="<?php echo h($team); ?>">
+  <label class="check"><input type="checkbox" name="left" value="1" data-autosubmit<?php echo $only ? ' checked' : ''; ?>>
+    <span>Only players with <?php echo $ended ? 'missed attacks' : 'attacks left'; ?> <b>(<?php echo $waiting; ?>)</b></span></label>
+  <noscript><button class="button">Apply</button></noscript>
+</form>
 <?php endif; ?>
-    (times in <?php echo h($displayTz); ?>, page refreshes every 60 seconds)
-  </div>
 
-  <div class="cols">
-    <div>
-      <h2><?php echo h($clan["name"] ?? ""); ?></h2>
-      <?php render_side($clan, $apm); ?>
-    </div>
-    <div>
-      <h2><?php echo h($opp["name"] ?? ""); ?></h2>
-      <?php render_side($opp, $apm); ?>
-    </div>
-  </div>
+<?php if ($only && !$members): ?>
+<div class="card center"><b><?php echo $ended ? 'Nobody in this team missed an attack' : 'Everyone in this team has attacked'; ?></b></div>
+<?php elseif ($members): ?>
+<ol class="list war">
+<?php foreach ($members as $m):
+    $open = $unused($m);
+    $best = $m['bestOpponentAttack'] ?? null; ?>
+  <li class="row">
+    <span class="pos"><?php echo h($m['mapPosition'] ?? ''); ?></span>
+    <span class="grow">
+      <span class="name"><?php echo h($m['name'] ?? ''); ?></span>
+      <span class="small muted">TH<?php echo h($m['townhallLevel'] ?? '?'); ?><?php
+          if ($best) {
+              echo ' · <span class="nowrap">defence ' . stars_html($best['stars'] ?? 0) . ' ' . h(round((float)($best['destructionPercentage'] ?? 0))) . '%</span>';
+          } elseif ($fighting) {
+              echo ' · <span class="nowrap">not attacked</span>';
+          }
+      ?></span>
+    </span>
+    <span class="end attacks">
+<?php foreach ($m['attacks'] ?? array() as $a): ?>
+      <span><?php echo stars_html($a['stars'] ?? 0); ?> <b><?php echo h(round((float)($a['destructionPercentage'] ?? 0))); ?>%</b></span>
+<?php endforeach; ?>
+<?php if ($fighting && $open > 0): ?>
+      <span class="chip <?php echo $ended ? 'bad' : 'left'; ?>"><?php echo $open . ($open === 1 ? ' attack ' : ' attacks ') . ($ended ? 'missed' : 'left'); ?></span>
 <?php endif; ?>
-<?php echo POLICY_NOTICE; ?>
-</body>
-</html>
+    </span>
+  </li>
+<?php endforeach; ?>
+</ol>
+<?php endif; ?>
+<p class="small muted">Times use <?php echo h($timezone); ?>. This page refreshes every minute.</p>
+<?php page_end(clan_tabs($clanRow, 'war'));

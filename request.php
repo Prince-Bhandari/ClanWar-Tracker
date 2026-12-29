@@ -35,28 +35,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 page_start('Add your clan');
-if ($done) {
-    echo '<p class="ok">Request sent. You can sign in once the site owner approves it.</p><p><a class="tap" href="index.php">Back</a></p>';
-    page_end();
-    exit;
-}
-if ($error) {
-    echo '<p class="error">' . h($error) . '</p>';
-}
-$selected = param($_POST, 'timezone') ?: DEFAULT_TZ;
 ?>
-<p>Your clan's war log must be set to public in the game. War history starts from the day the clan is approved.</p>
-<form method="post">
+<a class="textlink start" href="index.php">&#8249; Back</a>
+<h1>Add your clan</h1>
+<?php if ($done): ?>
+<p class="ok" role="status">Request sent. You can sign in once the site owner approves it.</p>
+<?php page_end();
+    exit;
+endif;
+$selected = param($_POST, 'timezone') ?: DEFAULT_TZ; ?>
+<p class="muted">Your clan's war log must be set to public in the game. War history starts from the day the clan is approved.</p>
+<?php if ($error): ?>
+<p class="error" role="alert"><?php echo h($error); ?></p>
+<?php endif; ?>
+<form method="post" class="card stack">
   <?php echo csrf_field(); ?>
-  <label>Clan tag<br><input name="clan" required placeholder="#ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" value="<?php echo h(param($_POST, 'clan')); ?>"></label>
-  <label>Password for your clanmates (8 characters or more)<br><input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
-  <label>Time zone (decides which month a war counts in)<br>
-    <select name="timezone">
+  <div class="field">
+    <label for="clan">Clan tag</label>
+    <input id="clan" name="clan" required placeholder="#ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="clan-hint" value="<?php echo h(param($_POST, 'clan')); ?>">
+    <span class="small muted" id="clan-hint">Copy it from the clan page in the game.</span>
+  </div>
+  <div class="field">
+    <label for="password">Password for your clanmates</label>
+    <input id="password" type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72" required aria-describedby="password-hint">
+    <span class="small muted" id="password-hint">At least 8 characters.</span>
+  </div>
+  <div class="field">
+    <label for="timezone">Time zone</label>
+    <select id="timezone" name="timezone" aria-describedby="timezone-hint">
 <?php foreach (DateTimeZone::listIdentifiers() as $z): ?>
       <option<?php echo $z === $selected ? ' selected' : ''; ?>><?php echo h($z); ?></option>
 <?php endforeach; ?>
-    </select></label>
-  <button>Send request</button>
+    </select>
+    <span class="small muted" id="timezone-hint">Decides which month a war counts in.</span>
+  </div>
+  <button class="button primary wide">Send request</button>
 </form>
-<p><a class="tap" href="index.php">Back</a></p>
 <?php page_end();

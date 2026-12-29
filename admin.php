@@ -53,55 +53,74 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-page_start('Site owner');
-if ($error) {
-    echo '<p class="error">' . h($error) . '</p>';
-}
-if ($message) {
-    echo '<p class="ok">' . h($message) . '</p>';
-}
-
-function button(string $tag, string $action, string $label): string {
+// A one-button form that does $action to one clan.
+function button(string $tag, string $action, string $label, string $class = ''): string {
     return '<form method="post">' . csrf_field() . '<input type="hidden" name="clan" value="' . h($tag) . '">'
-         . '<button name="action" value="' . h($action) . '">' . h($label) . '</button></form>';
+         . '<button class="button wide' . ($class !== '' ? ' ' . $class : '') . '" name="action" value="' . h($action) . '">' . h($label) . '</button></form>';
 }
 
-if (!is_admin($db)): ?>
-<form method="post">
+$owner = is_admin($db);
+page_start('Site owner');
+?>
+<header class="heading">
+  <h1>Site owner</h1>
+<?php if ($owner): ?>
+  <form method="post"><?php echo csrf_field(); ?><button class="button" name="action" value="logout">Sign out</button></form>
+<?php endif; ?>
+</header>
+<?php if ($error): ?>
+<p class="error" role="alert"><?php echo h($error); ?></p>
+<?php endif; ?>
+<?php if ($message): ?>
+<p class="ok" role="status"><?php echo h($message); ?></p>
+<?php endif; ?>
+<?php if (!$owner): ?>
+<form method="post" class="card stack">
   <?php echo csrf_field(); ?>
-  <label>Password<br><input type="password" name="password" autocomplete="current-password" required></label>
-  <button name="action" value="login">Sign in</button>
+  <div class="field">
+    <label for="password">Password</label>
+    <input id="password" type="password" name="password" autocomplete="current-password" required>
+  </div>
+  <button class="button primary wide" name="action" value="login">Sign in</button>
 </form>
-<p><a class="tap" href="index.php">Back</a></p>
+<a class="textlink center" href="index.php">Back</a>
 <?php else:
     // Only this page extends the owner sign-in, so a self-refreshing war page cannot keep it open.
     $_SESSION['admin_at'] = time();
-    $clans = $db->query("SELECT * FROM clans ORDER BY status = 'pending' DESC, tag")->fetchAll(); ?>
-<table class="stack">
-  <tr><th>Clan</th><th>Status</th><th>Actions</th></tr>
-<?php foreach ($clans as $c): $tag = $c['tag']; ?>
-  <tr>
-    <td><?php echo h($c['name'] ?: '(name shown after approval)'); ?><br><?php echo h($tag); ?></td>
-    <td><?php echo h($c['status']); ?>
-      <?php foreach (array_unique(array_filter(array($c['clan_error'], $c['war_error'], $c['cwl_error']))) as $e) { echo '<br><small>' . h($e) . '</small>'; } ?></td>
-    <td>
-<?php
-    if ($c['status'] === 'approved') {
-        echo '<a class="tap" href="warstats/index.php?clan=' . rawurlencode($tag) . '">View</a> ' . button($tag, 'disable', 'Disable');
-    } else {
-        echo button($tag, 'approve', 'Approve');
-        if ($c['status'] === 'pending') {
-            echo button($tag, 'reject', 'Reject');
-        }
-    }
-?>
-      <form method="post"><?php echo csrf_field(); ?><input type="hidden" name="clan" value="<?php echo h($tag); ?>">
-        <input type="password" name="password" placeholder="New password" aria-label="New password" autocomplete="new-password" minlength="8" maxlength="72" required>
-        <button name="action" value="password">Change password</button></form>
-    </td>
-  </tr>
+    $clans = $db->query("SELECT * FROM clans ORDER BY status = 'pending' DESC, tag")->fetchAll();
+    $statuses = array('pending' => array('Waiting', 'waiting'), 'approved' => array('Approved', 'good'), 'disabled' => array('Disabled', 'muted')); ?>
+<?php if (!$clans): ?>
+<div class="card center"><b>No clans yet</b><span class="muted">Requests to add a clan appear here.</span></div>
+<?php endif; ?>
+<ul class="cards">
+<?php foreach ($clans as $c):
+    $tag = $c['tag'];
+    list($word, $class) = $statuses[$c['status']] ?? array($c['status'], 'muted'); ?>
+  <li class="card stack<?php echo $c['status'] === 'pending' ? ' highlight' : ''; ?>">
+    <div class="split">
+      <div><h2 class="clan-name"><?php echo h($c['name'] ?: $tag); ?></h2><p class="small muted"><?php echo $c['name'] ? h($tag) : 'Name shows after approval'; ?></p></div>
+      <b class="small <?php echo $class; ?>"><?php echo h($word); ?></b>
+    </div>
+<?php foreach (array_unique(array_filter(array($c['clan_error'], $c['war_error'], $c['cwl_error']))) as $e): ?>
+    <p class="small bad"><?php echo h($e); ?></p>
 <?php endforeach; ?>
-</table>
-<form method="post"><?php echo csrf_field(); ?><p><button name="action" value="logout">Sign out</button></p></form>
+<?php if ($c['status'] === 'pending'): ?>
+    <div class="pair"><?php echo button($tag, 'approve', 'Approve', 'primary'), button($tag, 'reject', 'Reject'); ?></div>
+<?php elseif ($c['status'] === 'approved'): ?>
+    <div class="pair"><a class="button wide" href="<?php echo h('warstats/index.php?clan=' . rawurlencode($tag)); ?>">View</a><?php echo button($tag, 'disable', 'Disable'); ?></div>
+<?php else: ?>
+    <?php echo button($tag, 'approve', 'Approve again'); ?>
+<?php endif; ?>
+    <details class="disclosure">
+      <summary class="button wide">Change password</summary>
+      <form method="post">
+        <?php echo csrf_field(); ?><input type="hidden" name="clan" value="<?php echo h($tag); ?>">
+        <input type="password" name="password" placeholder="New password" aria-label="New password for <?php echo h($tag); ?>" autocomplete="new-password" minlength="8" maxlength="72" required>
+        <button class="button primary" name="action" value="password">Save</button>
+      </form>
+    </details>
+  </li>
+<?php endforeach; ?>
+</ul>
 <?php endif;
 page_end();

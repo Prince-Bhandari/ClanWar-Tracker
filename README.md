@@ -14,7 +14,9 @@ PHP pages for a clan overview, the current war and a monthly war leaderboard. Se
 | `warstats/index.php` | Monthly leaderboard |
 | `warstats/collect.php` | Cron script that stores war data |
 | `warstats/lib.php` | Database, API and statistics |
-| `warstats/web.php` | Sessions, passwords and navigation |
+| `warstats/web.php` | Sessions, passwords and page layout |
+| `warstats/app.css` | All styles, dark (default) and light |
+| `warstats/app.js` | Theme switch and small touches; pages work without it |
 | `warstats/setup.php` | One-time command-line setup |
 | `config/coc-config.example.php` | Template for the API token |
 | `tests/` | Automatic checks |

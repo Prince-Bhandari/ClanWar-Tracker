@@ -1,5 +1,5 @@
 <?php
-// Shared by the web pages: sessions, form protection, passwords and navigation.
+// Shared by the web pages: sessions, form protection, passwords and page layout.
 ini_set('display_errors', '0');   // set first: details go to the server log, not to visitors
 ini_set('log_errors', '1');
 require __DIR__ . '/lib.php';
@@ -39,8 +39,8 @@ if (!empty($_SESSION['clans'])) {
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
-header("Content-Security-Policy: default-src 'self'; img-src 'self' https:; style-src 'self' 'unsafe-inline'; "
-     . "script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'self'; img-src 'self' https:; style-src 'self'; script-src 'self'; "
+     . "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
 header('Cache-Control: private, no-store');
 
 // A request parameter as a string (arrays such as ?clan[]=x are ignored).
@@ -67,7 +67,8 @@ function stop_page(int $status, string $title, string $message): void {
         http_response_code($status);
     }
     page_start($title);
-    echo '<p class="error">' . h($message) . '</p>';
+    echo '<div class="heading"><h1>' . h($title) . '</h1></div><p class="error" role="alert">' . h($message) . '</p>'
+       . '<a class="textlink start" href="' . h(root_prefix() . 'index.php') . '">Back to sign in</a>';
     page_end();
     exit;
 }
@@ -91,13 +92,13 @@ function stale_notice(array $clan): string {
     if (time() - (int)$clan['checked_at'] < 900) {
         return '';
     }
-    return '<p style="background:#fff3cd;border:1px solid #d4a017;padding:10px">Updates are delayed, so this data may be out of date.</p>';
+    return warn_box('Updates are delayed, so this data may be out of date.');
 }
 
 // Shown above stored data when the latest check failed.
 function old_data_notice(string $error, $since, string $timezone): string {
     $when = (new DateTimeImmutable('@' . (int)$since))->setTimezone(new DateTimeZone($timezone))->format('d M Y, H:i');
-    return '<p class="warn">' . h(public_error($error) . ' Showing the last data fetched, from ' . $when . '.') . '</p>';
+    return warn_box(public_error($error) . ' Showing the last data fetched, from ' . $when . '.');
 }
 
 // Allows $max attempts of one kind from one address in $seconds.
@@ -152,55 +153,109 @@ function require_clan(PDO $db, string $root): array {
     return $clan;
 }
 
-function nav(array $clan, string $root, string $current): string {
-    $q = '?clan=' . rawurlencode($clan['tag']);
-    $links = array(
-        'board' => array('warstats/index.php', 'Leaderboard'),
-        'war'   => array('war.php', 'Current war'),
-        'clan'  => array('clan.php', 'Clan'),
-    );
-    $out = '<nav>';
-    foreach ($links as $key => list($path, $label)) {
-        $class = $key === $current ? ' class="current" aria-current="page"' : '';
-        $out .= '<a' . $class . ' href="' . h($root . $path . $q) . '">' . $label . '</a>';
+// ---------- Page layout. Styles are in app.css and the small scripts in app.js. ----------
+
+const POLICY_NOTICE = '<p class="policy">Unofficial. Not endorsed by Supercell. See <a href="https://supercell.com/en/fan-content-policy/">Fan Content Policy</a>.</p>';
+
+// Dark unless this visitor has chosen light.
+function theme(): string {
+    return param($_COOKIE, 'theme') === 'light' ? 'light' : 'dark';
+}
+
+// The way from the current page back to the site's main folder.
+function root_prefix(): string {
+    return realpath(dirname($_SERVER['SCRIPT_FILENAME'] ?? '')) === realpath(__DIR__) ? '../' : '';
+}
+
+// Address of a style or script file. The ?v= part changes with the file, so phones never keep an old copy.
+function asset(string $file): string {
+    return root_prefix() . 'warstats/' . $file . '?v=' . (int)@filemtime(__DIR__ . '/' . $file);
+}
+
+// Opens a page. $refresh reloads it after that many seconds; $withTabs leaves room for the bottom tabs.
+function page_start(string $title, int $refresh = 0, bool $withTabs = false): void {
+    $theme = theme();
+    echo '<!DOCTYPE html><html lang="en" data-theme="' . $theme . '"><head><meta charset="UTF-8">'
+       . '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+       . '<meta name="theme-color" content="' . ($theme === 'light' ? '#f4f6f9' : '#0f1420') . '">'
+       . ($refresh ? '<meta http-equiv="refresh" content="' . $refresh . '">' : '')
+       . '<title>' . h($title) . '</title>'
+       . '<link rel="stylesheet" href="' . h(asset('app.css')) . '">'
+       . '<script src="' . h(asset('app.js')) . '" defer></script>'
+       . '</head><body' . ($withTabs ? ' class="with-tabs"' : '') . '><div class="page"><main>';
+}
+
+function page_end(string $tabs = ''): void {
+    echo POLICY_NOTICE . '</main></div>' . $tabs . '</body></html>';
+}
+
+function warn_box(string $text): string {
+    return '<p class="warn" role="status">' . h($text) . '</p>';
+}
+
+// How long ago stored data was fetched.
+function updated_label($since): string {
+    $since = (int)$since;
+    if (!$since) {
+        return 'not updated yet';
     }
-    return $out . '<a href="' . h($root . 'index.php') . '">Switch clan</a>'
-         . '<form method="post" action="' . h($root . 'index.php') . '">' . csrf_field()
-         . '<button name="action" value="logout">Sign out</button></form></nav>';
+    $seconds = max(0, time() - $since);
+    if ($seconds < 90) {
+        return 'updated just now';
+    }
+    if ($seconds < 3600) {
+        return 'updated ' . intdiv($seconds, 60) . ' min ago';
+    }
+    if ($seconds < 86400) {
+        return 'updated ' . intdiv($seconds, 3600) . ' h ago';
+    }
+    return 'updated ' . intdiv($seconds, 86400) . ' days ago';
 }
 
-// Phone rules shared by every page. Echo it last inside <style> so it wins over page rules.
-// Form text of 16px stops iPhones zooming in; 44px gives a comfortable tap target.
-const PHONE_CSS = '
-*,*::before,*::after{box-sizing:border-box}
-body{-webkit-text-size-adjust:100%;overflow-wrap:break-word}
-input,select,button{font-size:16px;min-height:44px;max-width:100%}
-input[type=checkbox]{min-height:0;width:20px;height:20px;margin:0 8px 0 0;vertical-align:middle}
-nav{display:flex;flex-wrap:wrap;align-items:center;column-gap:16px;margin:0 0 15px;font-family:Arial,Helvetica,sans-serif}
-nav a,a.tap{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
-nav a.current{font-weight:bold}
-.warn{background:#fff3cd;border:1px solid #d4a017;padding:10px}
-@media (max-width:600px){body{margin:12px}h1{font-size:1.5em}h2{font-size:1.2em}}
-';
-
-const POLICY_NOTICE = '<p style="color:#777;font-size:0.8em;margin-top:30px">This material is unofficial and is not endorsed by Supercell. For more information see <a href="https://supercell.com/en/fan-content-policy/">Supercell\'s Fan Content Policy</a>.</p>';
-
-function page_start(string $title): void {
-    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'
-       . '<meta name="viewport" content="width=device-width, initial-scale=1"><title>' . h($title) . '</title><style>'
-       . 'body{font-family:Arial,Helvetica,sans-serif;margin:15px;color:#222;max-width:800px}'
-       . 'label{display:block;margin:10px 0}input,select,button{padding:6px;font-size:1em}'
-       . 'table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px;border-bottom:1px solid #ddd;vertical-align:top}'
-       . 'td form{display:inline-block;margin:0 6px 6px 0}'
-       . '.error{background:#fdd;border:1px solid #c00;color:#800;padding:10px}.ok{background:#dfd;border:1px solid #1a7f1a;padding:10px}'
-       . PHONE_CSS
-       . '@media (max-width:600px){label input:not([type=checkbox]),label select{display:block;width:100%}'
-       . '.stack,.stack tbody,.stack tr,.stack td{display:block}.stack tr:first-child{display:none}'
-       . '.stack td{border:0}.stack tr{border-bottom:1px solid #ddd;padding:8px 0}'
-       . '.stack td form{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}}'
-       . '</style></head><body><h1>' . h($title) . '</h1>';
+// The clan's name, one line under it, and the menu.
+function clan_header(array $clan, string $sub): string {
+    $home = h(root_prefix() . 'index.php');
+    return '<header class="top"><div class="title"><h1>' . h($clan['name'] ?: $clan['tag']) . '</h1>'
+         . '<p class="sub">' . h($sub) . '</p></div>'
+         . '<details class="menu"><summary aria-label="Menu"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">'
+         . '<circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>'
+         . '<div class="menu-panel"><button type="button" data-theme-toggle hidden>Switch theme</button>'
+         . '<a href="' . $home . '">Switch clan</a>'
+         . '<form method="post" action="' . $home . '">' . csrf_field()
+         . '<button class="bad" name="action" value="logout">Sign out</button></form></div></details></header>';
 }
 
-function page_end(): void {
-    echo POLICY_NOTICE . '</body></html>';
+// The bottom tabs on every clan page.
+function clan_tabs(array $clan, string $current): string {
+    $query = '?clan=' . rawurlencode($clan['tag']);
+    $tabs = array(
+        'board' => array('warstats/index.php', 'Ranks', '<path d="M5 21V10M12 21V3M19 21v-7"/>'),
+        'war'   => array('war.php', 'War', '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'),
+        'clan'  => array('clan.php', 'Clan', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 010 6.5M18 14.5c2.3.8 3.5 2.7 3.5 5.5"/>'),
+    );
+    $out = '<nav class="tabs" aria-label="Main"><ul>';
+    foreach ($tabs as $key => list($path, $label, $icon)) {
+        $out .= '<li><a href="' . h(root_prefix() . $path . $query) . '"' . ($key === $current ? ' aria-current="page"' : '') . '>'
+              . '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">'
+              . $icon . '</svg>' . $label . '</a></li>';
+    }
+    return $out . '</ul></nav>';
+}
+
+// Stars earned out of three, readable by screen readers.
+function stars_html($count): string {
+    $count = max(0, min(3, (int)$count));
+    return '<span class="stars" role="img" aria-label="' . $count . ' of 3 stars"><span class="on">' . str_repeat('&#9733;', $count)
+         . '</span><span class="off">' . str_repeat('&#9734;', 3 - $count) . '</span></span>';
+}
+
+// A clan badge from the game, or the clan's initials when there is none.
+function badge_html(array $clan): string {
+    $url = $clan['badgeUrls']['medium'] ?? '';
+    if ($url !== '') {
+        return '<img class="badge" src="' . h($url) . '" alt="">';
+    }
+    $name = trim((string)($clan['name'] ?? ''));
+    preg_match_all('/(?:^|\s)(\X)/u', $name, $m);
+    return '<span class="initials" aria-hidden="true">' . h(implode('', array_slice($m[1], 0, 2))) . '</span>';
 }

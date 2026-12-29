@@ -30,15 +30,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 page_start('Clan war tracker');
-if ($error) {
-    echo '<p class="error">' . h($error) . '</p>';
-}
 ?>
-<form method="post">
+<div class="hero">
+  <h1>Clan war tracker</h1>
+  <p class="muted">Sign in with your clan's tag and password.</p>
+</div>
+<?php if ($error): ?>
+<p class="error" role="alert"><?php echo h($error); ?></p>
+<?php endif; ?>
+<form method="post" class="card stack">
   <?php echo csrf_field(); ?>
-  <label>Clan tag<br><input name="clan" required placeholder="#ABC123" autocomplete="username" autocapitalize="characters" spellcheck="false" value="<?php echo h(param($_POST, 'clan') ?: param($_GET, 'clan')); ?>"></label>
-  <label>Clan password<br><input type="password" name="password" autocomplete="current-password" required></label>
-  <button>Open</button>
+  <div class="field">
+    <label for="clan">Clan tag</label>
+    <input id="clan" name="clan" required placeholder="#ABC123" autocomplete="username" autocapitalize="characters" spellcheck="false" value="<?php echo h(param($_POST, 'clan') ?: param($_GET, 'clan')); ?>">
+  </div>
+  <div class="field">
+    <label for="password">Clan password</label>
+    <input id="password" type="password" name="password" autocomplete="current-password" required>
+  </div>
+  <button class="button primary wide">Open</button>
+  <p class="small muted center">This phone stays signed in for 30 days.</p>
 </form>
-<p><a class="tap" href="request.php">Add your clan</a> &middot; <a class="tap" href="admin.php">Site owner</a></p>
+<a class="textlink center" href="request.php">Add your clan</a>
+<div class="spacer"></div>
+<a class="textlink center quiet" href="admin.php">Site owner</a>
 <?php page_end();
