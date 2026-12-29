@@ -215,3 +215,86 @@ input:not([type="checkbox"]):not([type="hidden"]), select {
 .clan-name { font-size: 16px; margin: 0; }
 .disclosure form { display: flex; gap: 8px; margin-top: 10px; }
 .disclosure form input[type="password"] { flex: 1; }
+
+/* ---------- New look. Scoped to .glass (the Ranks page) until approved. ---------- */
+.glass { --pane: rgba(32, 38, 64, .70); --rim: rgba(255, 255, 255, .14); --shine: rgba(255, 255, 255, .22); --bubble: rgba(255, 255, 255, .11);
+    --card: rgba(27, 33, 54, .72); --hi: rgba(52, 56, 92, .66);
+    --aura1: rgba(124, 58, 237, .38); --aura2: rgba(13, 148, 136, .30); --aura3: rgba(219, 39, 119, .20); font-size: 15px; }
+:root[data-theme="light"] .glass { --pane: rgba(255, 255, 255, .66); --rim: rgba(17, 24, 39, .10); --shine: #fff; --bubble: rgba(29, 78, 216, .11);
+    --card: rgba(255, 255, 255, .72); --hi: rgba(99, 102, 241, .10);
+    --aura1: rgba(167, 139, 250, .42); --aura2: rgba(45, 212, 191, .28); --aura3: rgba(251, 146, 160, .28); }
+.glass::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none;
+    background: radial-gradient(120% 55% at 100% 0, var(--aura1), transparent 70%), radial-gradient(110% 50% at 0 45%, var(--aura2), transparent 70%),
+        radial-gradient(120% 55% at 90% 100%, var(--aura3), transparent 70%); }
+.glass .menu-panel { background: var(--nav); }
+.icon { flex: none; }
+
+/* Floating glass tab bar */
+.glass.with-tabs { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.glass .tabs { left: 14px; right: 14px; bottom: calc(10px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; padding: 5px;
+    border: 1px solid var(--rim); border-radius: 36px; background: var(--pane);
+    -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%);
+    box-shadow: inset 0 1px 0 var(--shine), inset 0 -8px 16px -12px var(--shine), 0 10px 32px rgba(0, 0, 0, .28); }
+.glass .tabs ul { gap: 4px; }
+.glass .tabs a { min-height: 48px; font-size: 11px; gap: 2px; border-radius: 30px; font-weight: 600; color: var(--text); }
+.glass .tabs a[aria-current="page"] { color: var(--accent); background: var(--bubble); box-shadow: inset 0 1px 0 var(--shine), 0 2px 8px rgba(0, 0, 0, .16); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass .tabs { background: var(--nav); } }
+@media (prefers-reduced-transparency: reduce) { .glass .tabs { background: var(--nav); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* Controls */
+.glass .menu > summary { border-radius: 50%; }
+.glass select, .glass .segments, .glass .segments a { border-radius: 24px; }
+.glass select { border-color: var(--line); }
+.glass .check { justify-content: space-between; flex-direction: row-reverse; padding: 0 4px; }
+.glass .check input { appearance: none; -webkit-appearance: none; width: 48px; height: 28px; border-radius: 14px; border: 2px solid var(--edge);
+    background: radial-gradient(circle at 12px 50%, var(--edge) 8px, transparent 9px); cursor: pointer; }
+.glass .check input:checked { border-color: var(--accent); background: radial-gradient(circle at 32px 50%, var(--onaccent) 9px, transparent 10px) var(--accent); }
+@media (forced-colors: active) { .glass .check input { appearance: auto; -webkit-appearance: auto; width: 20px; height: 20px; } }
+
+/* War record */
+.record { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 20px;
+    background: var(--card); color: var(--text); text-decoration: none; }
+.record-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.record .more { display: inline-flex; align-items: center; color: var(--accent); font-weight: 700; font-size: 14px; }
+.record-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.record-tiles > span { display: flex; align-items: baseline; justify-content: center; gap: 5px; padding: 5px 6px; border-radius: 12px; background: var(--hi); font-size: 12px; color: var(--muted); }
+.record-tiles b { font-size: 19px; line-height: 1.15; color: var(--text); }
+.record-tiles b.good { color: var(--good); }
+.record-tiles b.bad { color: var(--bad); }
+.bar { display: block; border-radius: 4px; overflow: hidden; }
+.bar .win { fill: var(--good); }
+.bar .loss { fill: var(--bad); }
+.bar .tie { fill: var(--edge); }
+
+/* Leaderboard */
+.glass .list { border-radius: 20px; }
+.glass .player > summary { gap: 10px; padding: 10px 14px 10px 10px; }
+.glass .pos { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+.glass .pos.top1, .glass .player:first-child > summary .pos.top1 { background: #f2c14e; color: #111827; }
+.glass .pos.top2 { background: #cbd5e1; color: #111827; }
+.glass .pos.top3 { background: #dda074; color: #111827; }
+.meter { display: block; max-width: 150px; margin-top: 4px; }
+.meter .track { fill: var(--line); }
+.meter .fill { fill: var(--good); }
+.meter.short .fill { fill: var(--bad); }
+.glass .value { display: inline-flex; align-items: center; gap: 4px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.glass .icon-star { width: 15px; height: 15px; }
+.glass .stats div { padding: 8px 2px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+.glass .filters select { padding: 0 4px 0 10px; }
+
+/* Fit every phone */
+.glass h1 { font-size: clamp(19px, 5.6vw, 22px); }
+.glass .tabs .icon { width: 20px; height: 20px; }
+.glass .filters select { height: 44px; }
+.glass .stats dd { font-size: 15px; }
+.glass .stats { font-size: 11px; }
+.glass .page { padding-top: env(safe-area-inset-top); padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+.glass .tabs { left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); }
+@media (max-width: 319px) {
+    .glass .pair.filters { grid-template-columns: minmax(0, 1fr); }
+    .glass .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+    .glass .tabs a { flex-direction: row; gap: 6px; min-height: 44px; }
+    .glass.with-tabs { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
