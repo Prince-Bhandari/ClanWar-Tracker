@@ -99,7 +99,7 @@ page_start('Site owner');
   <li class="card stack<?php echo $c['status'] === 'pending' ? ' highlight' : ''; ?>">
     <div class="split">
       <div><h2 class="clan-name"><?php echo h($c['name'] ?: $tag); ?></h2><p class="small muted"><?php echo $c['name'] ? h($tag) : 'Name shows after approval'; ?></p></div>
-      <b class="small <?php echo $class; ?>"><?php echo h($word); ?></b>
+      <b class="chip <?php echo $class; ?>"><?php echo h($word); ?></b>
     </div>
 <?php foreach (array_unique(array_filter(array($c['clan_error'], $c['war_error'], $c['cwl_error']))) as $e): ?>
     <p class="small bad"><?php echo h($e); ?></p>

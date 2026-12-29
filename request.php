@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 page_start('Add your clan');
 ?>
-<a class="textlink start" href="index.php">&#8249; Back</a>
+<a class="textlink start" href="index.php"><?php echo icon('chevron-left'); ?> Back</a>
 <h1>Add your clan</h1>
 <?php if ($done): ?>
 <p class="ok" role="status">Request sent. You can sign in once the site owner approves it.</p>

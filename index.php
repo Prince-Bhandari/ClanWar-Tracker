@@ -32,6 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 page_start('Clan war tracker');
 ?>
 <div class="hero">
+  <span class="mark"><?php echo icon('swords'); ?></span>
   <h1>Clan war tracker</h1>
   <p class="muted">Sign in with your clan's tag and password.</p>
 </div>

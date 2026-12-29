@@ -211,7 +211,7 @@ if (!$members && $hideLeft) {
 </nav>
 
 <?php if ($view === 'wars'): ?>
-<a class="button textlink start" href="<?php echo h(board_url($choices, array('view' => null))); ?>">&#8249; Back to ranks</a>
+<a class="button textlink start" href="<?php echo h(board_url($choices, array('view' => null))); ?>"><?php echo icon('chevron-left'); ?> Back to ranks</a>
 <h2>Wars counted</h2>
 <?php endif; ?>
 <?php if (!$wars): ?>
@@ -227,9 +227,9 @@ if (!$members && $hideLeft) {
 <?php $results = array('win' => array('Won', 'good'), 'loss' => array('Lost', 'bad'), 'tie' => array('Tied', 'muted'));
 foreach ($wars as $w): list($word, $class) = $results[$w['result']] ?? array('-', 'muted'); ?>
   <li class="card">
-    <div class="split"><b>vs <?php echo h($w['opponent_name']); ?></b><b class="<?php echo $class; ?>"><?php echo $word; ?></b></div>
+    <div class="split"><b>vs <?php echo h($w['opponent_name']); ?></b><b class="chip <?php echo $class; ?>"><?php echo $word; ?></b></div>
     <div class="split">
-      <span><span class="star" aria-hidden="true">&#9733;</span><span class="sr">Stars</span> <?php echo h($w['clan_stars']); ?> &#8211; <?php echo h($w['opp_stars']); ?></span>
+      <span><span class="star"><?php echo icon('star'); ?></span><span class="sr">Stars</span> <?php echo h($w['clan_stars']); ?> &#8211; <?php echo h($w['opp_stars']); ?></span>
       <span><?php echo h(number_format((float)$w['clan_destruction'], 2)); ?>% &#8211; <?php echo h(number_format((float)$w['opp_destruction'], 2)); ?>%</span>
     </div>
     <div class="small muted"><?php echo h((new DateTimeImmutable('@' . $w['end_ts']))->setTimezone($tz)->format('j M, H:i')); ?>
@@ -282,7 +282,7 @@ foreach ($wars as $w): list($word, $class) = $results[$w['result']] ?? array('-'
             }
         ?></span>
 <?php if ($played && $p['possible'] > 0): ?>
-        <svg class="meter<?php echo $missed > 0 ? ' short' : ''; ?>" aria-hidden="true" width="100%" height="4"><rect class="track" width="100%" height="4" rx="2"/><rect class="fill" width="<?php echo (int)min(100, round(100 * $p['attacks'] / $p['possible'])); ?>%" height="4" rx="2"/></svg>
+        <?php echo meter(100 * $p['attacks'] / $p['possible'], $missed > 0 ? 'short' : ''); ?>
 <?php endif; ?>
       </span>
       <span class="end">
