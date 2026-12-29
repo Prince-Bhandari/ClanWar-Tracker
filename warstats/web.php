@@ -172,6 +172,12 @@ function asset(string $file): string {
     return root_prefix() . 'warstats/' . $file . '?v=' . (int)@filemtime(__DIR__ . '/' . $file);
 }
 
+// A decorative icon from the self-hosted sprite, icons.svg.
+function icon(string $name): string {
+    return '<svg class="icon icon-' . $name . '" aria-hidden="true" width="22" height="22"><use href="'
+         . h(asset('icons.svg')) . '#' . $name . '"></use></svg>';
+}
+
 // Opens a page. $refresh reloads it after that many seconds; $withTabs leaves room for the bottom tabs.
 function page_start(string $title, int $refresh = 0, bool $withTabs = false): void {
     $theme = theme();
@@ -217,8 +223,7 @@ function clan_header(array $clan, string $sub): string {
     $home = h(root_prefix() . 'index.php');
     return '<header class="top"><div class="title"><h1>' . h($clan['name'] ?: $clan['tag']) . '</h1>'
          . '<p class="sub">' . h($sub) . '</p></div>'
-         . '<details class="menu"><summary aria-label="Menu"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">'
-         . '<circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></summary>'
+         . '<details class="menu"><summary aria-label="Menu">' . icon('ellipsis') . '</summary>'
          . '<div class="menu-panel"><button type="button" data-theme-toggle hidden>Switch theme</button>'
          . '<a href="' . $home . '">Switch clan</a>'
          . '<form method="post" action="' . $home . '">' . csrf_field()
@@ -229,24 +234,30 @@ function clan_header(array $clan, string $sub): string {
 function clan_tabs(array $clan, string $current): string {
     $query = '?clan=' . rawurlencode($clan['tag']);
     $tabs = array(
-        'board' => array('warstats/index.php', 'Ranks', '<path d="M5 21V10M12 21V3M19 21v-7"/>'),
-        'war'   => array('war.php', 'War', '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'),
-        'clan'  => array('clan.php', 'Clan', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 010 6.5M18 14.5c2.3.8 3.5 2.7 3.5 5.5"/>'),
+        'board' => array('warstats/index.php', 'Ranks', 'chart-column'),
+        'war'   => array('war.php', 'War', 'swords'),
+        'clan'  => array('clan.php', 'Clan', 'users'),
     );
     $out = '<nav class="tabs" aria-label="Main"><ul>';
     foreach ($tabs as $key => list($path, $label, $icon)) {
         $out .= '<li><a href="' . h(root_prefix() . $path . $query) . '"' . ($key === $current ? ' aria-current="page"' : '') . '>'
-              . '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">'
-              . $icon . '</svg>' . $label . '</a></li>';
+              . icon($icon) . $label . '</a></li>';
     }
     return $out . '</ul></nav>';
+}
+
+// A thin decorative bar. The text beside it must carry the same information.
+function meter(float $percent, string $class = ''): string {
+    $width = (int)max(0, min(100, round($percent)));
+    return '<svg class="meter ' . $class . '" aria-hidden="true" width="100%" height="4"><rect class="track" width="100%" height="4" rx="2"/>'
+         . '<rect class="fill" width="' . $width . '%" height="4" rx="2"/></svg>';
 }
 
 // Stars earned out of three, readable by screen readers.
 function stars_html($count): string {
     $count = max(0, min(3, (int)$count));
-    return '<span class="stars" role="img" aria-label="' . $count . ' of 3 stars"><span class="on">' . str_repeat('&#9733;', $count)
-         . '</span><span class="off">' . str_repeat('&#9734;', 3 - $count) . '</span></span>';
+    return '<span class="stars" role="img" aria-label="' . $count . ' of 3 stars"><span class="on">' . str_repeat(icon('star'), $count)
+         . '</span><span class="off">' . str_repeat(icon('star'), 3 - $count) . '</span></span>';
 }
 
 // A clan badge from the game, or the clan's initials when there is none.

@@ -18,8 +18,9 @@ function war_time($value, string $timezone): string {
 function side_html(array $side, int $possible): string {
     return '<div class="side">' . badge_html($side)
          . '<span class="name">' . h($side['name'] ?? '') . '</span>'
-         . '<span class="big">' . (int)($side['stars'] ?? 0) . ' <span class="star" aria-hidden="true">&#9733;</span><span class="sr">stars</span></span>'
+         . '<span class="big">' . (int)($side['stars'] ?? 0) . ' <span class="star">' . icon('star') . '</span><span class="sr">stars</span></span>'
          . '<span>' . h(round((float)($side['destructionPercentage'] ?? 0), 2)) . '%</span>'
+         . meter((float)($side['destructionPercentage'] ?? 0))
          . '<span class="muted">' . (int)($side['attacks'] ?? 0) . ' of ' . $possible . ' attacks</span></div>';
 }
 

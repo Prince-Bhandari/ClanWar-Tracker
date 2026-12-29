@@ -211,7 +211,7 @@ if (!$members && $hideLeft) {
 </nav>
 
 <?php if ($view === 'wars'): ?>
-<a class="button textlink start" href="<?php echo h(board_url($choices, array('view' => null))); ?>">&#8249; Back to ranks</a>
+<a class="button textlink start" href="<?php echo h(board_url($choices, array('view' => null))); ?>"><?php echo icon('chevron-left'); ?> Back to ranks</a>
 <h2>Wars counted</h2>
 <?php endif; ?>
 <?php if (!$wars): ?>
@@ -227,9 +227,9 @@ if (!$members && $hideLeft) {
 <?php $results = array('win' => array('Won', 'good'), 'loss' => array('Lost', 'bad'), 'tie' => array('Tied', 'muted'));
 foreach ($wars as $w): list($word, $class) = $results[$w['result']] ?? array('-', 'muted'); ?>
   <li class="card">
-    <div class="split"><b>vs <?php echo h($w['opponent_name']); ?></b><b class="<?php echo $class; ?>"><?php echo $word; ?></b></div>
+    <div class="split"><b>vs <?php echo h($w['opponent_name']); ?></b><b class="chip <?php echo $class; ?>"><?php echo $word; ?></b></div>
     <div class="split">
-      <span><span class="star" aria-hidden="true">&#9733;</span><span class="sr">Stars</span> <?php echo h($w['clan_stars']); ?> &#8211; <?php echo h($w['opp_stars']); ?></span>
+      <span><span class="star"><?php echo icon('star'); ?></span><span class="sr">Stars</span> <?php echo h($w['clan_stars']); ?> &#8211; <?php echo h($w['opp_stars']); ?></span>
       <span><?php echo h(number_format((float)$w['clan_destruction'], 2)); ?>% &#8211; <?php echo h(number_format((float)$w['opp_destruction'], 2)); ?>%</span>
     </div>
     <div class="small muted"><?php echo h((new DateTimeImmutable('@' . $w['end_ts']))->setTimezone($tz)->format('j M, H:i')); ?>
@@ -240,9 +240,21 @@ foreach ($wars as $w): list($word, $class) = $results[$w['result']] ?? array('-'
 </ul>
 <?php else: ?>
 <?php if ($wars): ?>
-<a class="rowlink" href="<?php echo h(board_url($choices, array('view' => 'wars'))); ?>">
-  <span><b><?php echo count($wars) === 1 ? '1 war' : count($wars) . ' wars'; ?></b> &middot; <?php echo (int)$won; ?> won, <?php echo (int)$lost; ?> lost, <?php echo (int)$tied; ?> tied</span>
-  <span class="more">View &#8250;</span>
+<?php $total = count($wars);
+    $wonPct = round(100 * $won / $total, 2);
+    $lostPct = round(100 * $lost / $total, 2); ?>
+<a class="record" href="<?php echo h(board_url($choices, array('view' => 'wars'))); ?>">
+  <span class="record-head"><b><?php echo $total === 1 ? '1 war' : $total . ' wars'; ?></b><span class="more">View <?php echo icon('chevron-right'); ?></span></span>
+  <span class="record-tiles">
+    <span><b class="good"><?php echo (int)$won; ?></b> won</span>
+    <span><b class="bad"><?php echo (int)$lost; ?></b> lost</span>
+    <span><b><?php echo (int)$tied; ?></b> tied</span>
+  </span>
+  <svg class="bar" aria-hidden="true" width="100%" height="8">
+    <rect class="tie" width="100%" height="8"/>
+    <rect class="win" width="<?php echo $wonPct; ?>%" height="8"/>
+    <rect class="loss" x="<?php echo $wonPct; ?>%" width="<?php echo $lostPct; ?>%" height="8"/>
+  </svg>
 </a>
 <?php endif; ?>
 <?php if ($rows || $hideLeft): ?>
@@ -256,7 +268,7 @@ foreach ($wars as $w): list($word, $class) = $results[$w['result']] ?? array('-'
     list($value, $unit, $star) = shown_value($p, $sort); ?>
   <li><details class="player"<?php echo $i === 0 && $played ? ' open' : ''; ?>>
     <summary>
-      <span class="pos<?php echo $i === 0 && $played ? ' top1' : ''; ?>"><?php echo $played ? $i + 1 : '&#8211;'; ?></span>
+      <span class="pos<?php echo $played && $i < 3 ? ' top' . ($i + 1) : ''; ?>"><?php echo $played ? $i + 1 : '&#8211;'; ?></span>
       <span class="grow">
         <span><span class="name"><?php echo h($p['name']); ?></span><?php if ($p['left']) { echo ' <span class="tag bad">Left clan</span>'; } ?></span>
         <span class="note"><?php
@@ -269,9 +281,12 @@ foreach ($wars as $w): list($word, $class) = $results[$w['result']] ?? array('-'
                 echo $p['in_war'] ? 'In the current war' : ($month === $thisMonth ? 'No war this month' : 'No finished war');
             }
         ?></span>
+<?php if ($played && $p['possible'] > 0): ?>
+        <?php echo meter(100 * $p['attacks'] / $p['possible'], $missed > 0 ? 'short' : ''); ?>
+<?php endif; ?>
       </span>
       <span class="end">
-        <span class="value"><?php echo $played ? h($value) : '&#8211;'; ?><?php if ($played && $star) { echo ' <span class="star" aria-hidden="true">&#9733;</span><span class="sr">stars</span>'; } ?></span>
+        <span class="value"><?php echo $played ? h($value) : '&#8211;'; ?><?php if ($played && $star) { echo ' <span class="star">' . icon('star') . '</span><span class="sr">stars</span>'; } ?></span>
 <?php if ($played && $unit !== ''): ?>
         <span class="unit"><?php echo h($unit); ?></span>
 <?php endif; ?>

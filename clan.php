@@ -70,7 +70,7 @@ $facts = array(
 <?php if ($icon !== ''): ?>
         <img src="<?php echo h($icon); ?>" alt="<?php echo h($member['leagueTier']['name'] ?? 'League'); ?>" width="20" height="20" loading="lazy">
 <?php else: ?>
-        <svg role="img" aria-label="Trophies" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>
+        <?php echo icon('trophy'); ?><span class="sr">Trophies</span>
 <?php endif; ?>
         <?php echo h(amount($member['trophies'] ?? null)); ?>
       </span>

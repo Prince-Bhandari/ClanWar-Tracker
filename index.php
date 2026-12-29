@@ -32,6 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 page_start('Clan war tracker');
 ?>
 <div class="hero">
+  <span class="mark"><?php echo icon('swords'); ?></span>
   <h1>Clan war tracker</h1>
   <p class="muted">Sign in with your clan's tag and password.</p>
 </div>
@@ -49,7 +50,7 @@ page_start('Clan war tracker');
     <input id="password" type="password" name="password" autocomplete="current-password" required>
   </div>
   <button class="button primary wide">Open</button>
-  <p class="small muted center">This phone stays signed in for 30 days.</p>
+  <!-- <p class="small muted center">This device stays signed in for 30 days.</p> -->
 </form>
 <a class="textlink center" href="request.php">Add your clan</a>
 <div class="spacer"></div>
